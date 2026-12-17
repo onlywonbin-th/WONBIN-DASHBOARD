@@ -1,0 +1,585 @@
+<!doctype html>
+<html>
+  <head>
+    <base target="_top" />
+
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+
+    <title>WONBIN × CHANEL Campaign Tracker</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+
+  <body>
+    <div id="loading" class="loading active">
+      <div class="loader"></div>
+      <strong>Loading campaign</strong>
+      <span>กำลังเตรียมข้อมูลล่าสุด...</span>
+    </div>
+    <div class="app">
+    <header class="topbar">
+  <div class="topbar-inner">
+    <section class="tracker-header">
+      <div class="tracker-mascot">ִ ࣪𖤐</div>
+
+      <div class="tracker-header-copy">
+        <h1 style="color: #ffffff" id="campaignTitle">
+          WONBIN × CHANEL
+        </h1>
+        <span class="tracker-header-sub">CAMPAIGN TRACKER</span>
+      </div>
+
+      <nav class="tracker-contact" aria-label="Contact">
+        <a class="contact-link" href="https://t.co/9AlZpKxOxO" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="5"></rect>
+            <circle cx="12" cy="12" r="4"></circle>
+            <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span>IG Broadcast</span>
+        </a>
+
+        <a class="contact-link" href="https://x.com/ONLYWONBIN_TH" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M18.244 2H21.5l-7.5 8.57L22.75 22h-6.86l-5.37-7.02L4.4 22H1.14l8.02-9.17L1.5 2h7.03l4.86 6.42L18.244 2zm-1.2 18h1.9L7.05 3.9H5.02L17.044 20z"/>
+          </svg>
+          <span>ONLYWONBIN_TH</span>
+        </a>
+      </nav>
+    </section>
+  </div>
+</header>
+
+      <main class="main">
+        <section id="tab-home" class="tab-page active" data-tab-page="home">
+<!-- <a class="contact-link-wb" href="https://onlywonbin-th.github.io/ONLYWONBINTH/" target="_blank" rel="noopener noreferrer">
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M16 3h5v5"></path><path d="M4 20 21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15l6 6"></path><path d="M4 4l5 5"></path>
+  </svg>
+  <span>Random 𝕏 Comment</span>
+</a>
+
+<a class="contact-link-wb" href="https://onlywonbin-th.github.io/ONLYWONBINTH-LINK/" target="_blank" rel="noopener noreferrer">
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+  </svg>
+  <span>All Links</span>
+</a> -->
+          <div class="sync-row">
+            <div class="sync-box">
+              <span>LAST UPDATE</span>
+              <strong id="lastUpdated">—</strong>
+            </div>
+
+            <div class="sync-box">
+              <span>AUTO REFRESH</span>
+              <strong id="refreshText">—</strong>
+              <span id="navUpdated" class="hero-nav-updated"></span>
+            </div>
+          </div>
+          <div class="tracker-summary">
+            <strong>จำนวนโพสต์ทั้งหมด</strong>
+            <i>⋆</i>
+            <strong id="homePostCount">0</strong> Posts
+          <div class="campaign-filter-row">
+            <div class="campaign-select-wrap">
+              <select id="homeCampaignFilter" onchange="renderHomePriority()">
+                <option value="ALL">All Campaigns</option>
+              </select>
+              <span class="select-chevron">⌄</span>
+            </div>
+  
+          </div>
+       <section class="section priority-section">
+  <div class="section-head">
+    <div>
+      <span class="eyebrow red">PRIORITY NOW</span>
+      <h2>โพสต์ที่ควรดันต่อ</h2>
+    </div>
+
+    <button
+      class="tracker-help"
+      type="button"
+      onclick="switchTab('learn')"
+    >
+      「 ✦ Trip Metric Guide ✦ 」
+    </button>
+  </div>
+  <div class="priority-tabs">
+    <button
+      id="priorityTabInstagram"
+      class="priority-tab active"
+      type="button"
+      onclick="switchPriorityTab('instagram')"
+    >
+      INSTAGRAM
+    </button>
+    <button
+      id="priorityTabTwitter"
+      class="priority-tab"
+      type="button"
+      onclick="switchPriorityTab('twitter')"
+    >
+      𝕏
+    </button>
+  </div>
+  <div id="priorityInstagramPanel" class="priority-panel active">
+    <div id="homePriorityList" class="priority-grid"></div>
+  </div>
+  <div id="priorityTwitterPanel" class="priority-panel">
+    <div id="twitterPostList" class="twitter-post-list"></div>
+  <div class="twitter-random-box" style="margin-bottom:12px;">
+  <div class="twitter-random-head">
+    <div>
+      <span class="eyebrow">COMMENT SUPPORT</span>
+      <h3>Random Comment</h3>
+    </div>
+    <div class="twitter-random-actions">
+      <button
+        class="random-button"
+        type="button"
+         style="font-size: 11px;"
+        onclick="randomTwitterComment()"
+      >
+        ✦ RANDOM
+      </button>
+      <button
+        class="copy-button"
+        type="button"
+        style="font-size: 11px;"
+        onclick="copyTwitterComment()">
+        COPY COMMENT
+      </button>
+    </div>
+  </div>
+  <div id="twitterRandomComment" class="twitter-random-comment" >
+    กด RANDOM เพื่อสุ่มคอมเมนต์
+  </div>
+</div>
+  </div>
+  <div class="glossary-card">
+                <div>
+                  <p style="font-size: 8px;" class="status" id="status">
+   <strong>ข้อแนะนำในการ Comment</strong><br>
+สามารถ Comment ได้ทั้งภาษาไทยและภาษาอังกฤษ
+โดยเน้นสร้าง <strong>Conversation ที่เกี่ยวข้องจริง</strong>
+และพูดถึง <strong>Wonbin + CHANEL / Fashion Week</strong><br><br>
+<strong>EX.</strong><br>
+• Wonbin กับ CHANEL เข้ากันมาก ลุคนี้ดีสุด ๆ<br>
+• วอนบินลุคนี้ที่ Paris Fashion Week หล่อมาก<br>
+• Wonbin looks effortlessly chic on his way to Paris.<br>
+• CHANEL and Wonbin look perfect together!
+  </p>
+                </div>
+              </div>
+</section>
+        </section>
+        <section id="tab-posts" class="tab-page" data-tab-page="posts">
+          <div class="page-title">
+            <span class="eyebrow">CONTENT TRACKER</span>
+            <h1>Posts</h1>
+            <p>
+              ดู Progress ของแต่ละโพสต์ เปิด Instagram และสุ่ม Comment
+              ได้จากตรงนี้
+            </p>
+          </div>
+
+          <div class="filter-panel">
+            <div class="filter-chips">
+              <button
+                class="filter-chip active"
+                data-priority="all"
+                type="button"
+                onclick="setPriorityFilter('all')"
+              >
+                All
+              </button>
+              <button
+                class="filter-chip"
+                data-priority="high"
+                type="button"
+                onclick="setPriorityFilter('high')"
+              >
+                Priority
+              </button>
+              <button
+                class="filter-chip"
+                data-priority="medium"
+                type="button"
+                onclick="setPriorityFilter('medium')"
+              >
+                In progress
+              </button>
+              <button
+                class="filter-chip"
+                data-priority="complete"
+                type="button"
+                onclick="setPriorityFilter('complete')"
+              >
+                Near target
+              </button>
+            </div>
+            <div class="select-row">
+              <select id="brandFilter" onchange="renderPostsPage()">
+                <option value="ALL">All brands</option>
+              </select>
+              <select id="contentFilter" onchange="renderPostsPage()">
+                <option value="ALL">All content</option>
+              </select>
+            </div>
+          </div>
+          <div class="post-summary">
+            <div><strong id="postCount">0</strong><span>POSTS</span></div>
+            <i></i>
+            <div>
+              <strong id="postTotalLeft">—</strong><span>COMMENTS LEFT</span>
+            </div>
+            <i></i>
+            <div>
+              <strong id="postAverageProgress">—</strong
+              ><span>AVG. PROGRESS</span>
+            </div>
+          </div>
+          <div id="postsGrid" class="posts-grid"></div>
+        </section>
+<section id="tab-insights" class="tab-page" data-tab-page="insights">
+  <div class="page-title">
+    <span class="eyebrow green">PERFORMANCE</span>
+    <h1>Insights</h1>
+    <p>ดูแนวโน้ม Engagement และเปรียบเทียบผลล่าสุดของแต่ละโพสต์</p>
+  </div>
+
+  <article class="chart-card">
+    <div class="chart-header">
+      <div>
+        <span>ENGAGEMENT TREND</span>
+        <strong>Growth over time</strong>
+      </div>
+
+      <div class="chart-legend">
+        <span><i class="dot-like"></i>Likes</span>
+        <span><i class="dot-comment"></i>Comments</span>
+        <span><i class="dot-view"></i>Views</span>
+        <span><i class="dot-share"></i>Shares</span>
+        <span><i class="dot-save"></i>Reposts</span>
+      </div>
+    </div>
+
+    <div class="chart-wrapper">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </article>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow blue">CONTENT</span>
+        <h2>Latest performance</h2>
+      </div>
+    </div>
+
+    <div id="insightPosts" class="insight-list"></div>
+  </section>
+
+  <article class="data-guide">
+    <div class="data-guide-icon">i</div>
+
+    <div>
+      <strong>ทำไมบางตัวเลขเป็น —</strong>
+      <p>
+        เครื่องหมาย — หมายถึง Data source ไม่มีข้อมูล Metric นั้น
+        ไม่ได้หมายความว่าค่าเป็น 0
+      </p>
+    </div>
+
+    <div class="data-guide-values">
+      <span><b>—</b> Data unavailable</span>
+      <span><b>0</b> Confirmed zero</span>
+    </div>
+  </article>
+</section>
+        <section id="tab-learn" class="tab-page" data-tab-page="learn">
+          <div class="page-title">
+            <span class="eyebrow orange">KNOWLEDGE CORNER</span>
+            <h1>Metric Guide</h1>
+            <p>ทำความเข้าใจศัพท์ที่ใช้ใน Campaign แบบสั้น อ่านง่าย</p>
+          </div>
+
+          <div class="learn-grid">
+            <article
+              class="learn-card learn-red"
+              onclick="openKnowledge('emv')"
+            >
+              <div class="learn-top">
+                <div class="learn-icon">$</div>
+                <span>VALUE</span>
+              </div>
+
+              <h2>EMV</h2>
+              <strong>Earned Media Value</strong>
+
+              <div class="learn-more">อ่านเพิ่มเติม →</div>
+            </article>
+            <article
+              class="learn-card learn-blue"
+              onclick="openKnowledge('miv')"
+            >
+              <div class="learn-top">
+                <div class="learn-icon">M</div>
+                <span>INDUSTRY</span>
+              </div>
+
+              <h2>MIV®</h2>
+              <strong>Media Impact Value®</strong>
+
+              <div class="learn-more">อ่านเพิ่มเติม →</div>
+            </article>
+            <article
+              class="learn-card learn-green"
+              onclick="openKnowledge('sov')"
+            >
+              <div class="learn-top">
+                <div class="learn-icon">%</div>
+                <span>VISIBILITY</span>
+              </div>
+
+              <h2>SOV</h2>
+              <strong>Share of Voice</strong>
+
+              <div class="learn-more">อ่านเพิ่มเติม →</div>
+            </article>
+            <article
+              class="learn-card learn-orange"
+              onclick="openKnowledge('aiv')"
+            >
+              <div class="learn-top">
+                <div class="learn-icon">AI</div>
+                <span>AI VISIBILITY</span>
+              </div>
+
+              <h2>AIV</h2>
+              <strong>AI Visibility</strong>
+
+              <div class="learn-more">อ่านเพิ่มเติม →</div>
+            </article>
+          </div>
+
+          <section class="section">
+            <div class="section-head">
+              <div>
+                <span class="eyebrow pink">QUICK GUIDE</span>
+                <h2>จำง่าย ๆ</h2>
+              </div>
+            </div>
+
+            <div class="glossary-grid">
+              <article class="glossary-card">
+                <span class="glossary-symbol pink">♡</span>
+                <div>
+                  <strong>Engagement</strong>
+                  <p>
+                    Interaction เช่น Likes, Comments, Shares และ Reposts เมื่อมี
+                    Content เกี่ยวกับวอนบิน
+                  </p>
+                </div>
+              </article>
+
+              <article class="glossary-card">
+                <span class="glossary-symbol blue">◉</span>
+                <div>
+                  <strong>Views</strong>
+                  <p>จำนวนครั้งที่ Content ถูกดู ไม่ใช่ตัวเดียวกับ Reach</p>
+                </div>
+              </article>
+
+              <article class="glossary-card">
+                <span class="glossary-symbol green">◎</span>
+                <div>
+                  <strong>Reach</strong>
+                  <p>จำนวน Account แบบ Unique ที่เห็น Content</p>
+                </div>
+              </article>
+
+              <article class="glossary-card">
+                <span class="glossary-symbol orange">✓</span>
+                <div>
+                  <strong>Target Completion</strong>
+                  <p>Actual ÷ Target × 100 เพื่อดูว่าเข้าใกล้เป้าแค่ไหน</p>
+                </div>
+              </article>
+              <article class="glossary-card">
+                <span class="glossary-symbol orange">ꕤ</span>
+                <div>
+                  <strong>SOURCES</strong>
+                  <p>EMV — Lefty, Launchmetrics</p>
+                  <p>MIV® — Launchmetrics</p>
+                  <p>SOV — Brandwatch, Sproutsocial,Makeinfluence</p>
+                  <p>AIV — Launchmetrics, Vogue Business</p>
+                  <p>
+                    Definitions and methodologies may vary by analytics
+                    provider.
+                  </p>
+                  <p>Special thank 𝕏 — k'@maenoobi</p>
+                </div>
+              </article>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <nav class="mobile-nav">
+      <button
+        class="mobile-nav-item active"
+        data-tab-button="home"
+        type="button"
+        onclick="switchTab('home')"
+      >
+        <span>⌂</span><small>Home</small>
+      </button>
+      <button
+        class="mobile-nav-item"
+        data-tab-button="posts"
+        type="button"
+        onclick="switchTab('posts')"
+      >
+        <span>▦</span><small>Posts</small>
+      </button>
+      <button
+        class="mobile-nav-item"
+        data-tab-button="insights"
+        type="button"
+        onclick="switchTab('insights')"
+      >
+        <span>ᝰ.</span><small>Insights</small>
+      </button>
+      <button
+        class="mobile-nav-item"
+        data-tab-button="learn"
+        type="button"
+        onclick="switchTab('learn')"
+      >
+        <span>?</span><small>Learn</small>
+      </button>
+    </nav>
+
+    <div
+      id="commentModal"
+      class="modal-overlay"
+      onclick="handleCommentOverlay(event)"
+    >
+      <div class="comment-modal">
+        <div class="modal-handle"></div>
+
+        <div class="modal-header">
+          <div>
+            <span class="modal-eyebrow">COMMENT ASSISTANT</span>
+            <h2>สุ่ม Comment</h2>
+          </div>
+          <button
+            class="modal-close"
+            type="button"
+            onclick="closeCommentModal()"
+          >
+            ×
+          </button>
+        </div>
+
+        <div class="modal-post-info">
+          <span>SELECTED POST</span>
+          <strong id="commentModalPost">—</strong>
+          <small id="commentModalPostMeta">—</small>
+        </div>
+
+        <div class="comment-field">
+          <label>
+            <span>01</span>
+            <div>
+              <strong>Category</strong
+              ><small>อยาก Comment เกี่ยวกับอะไร?</small>
+            </div>
+          </label>
+          <div id="commentCategoryChips" class="comment-category-list"></div>
+        </div>
+
+        <div class="comment-field">
+          <label>
+            <span>02</span>
+            <div>
+              <strong>Language</strong><small>เลือกภาษาที่ต้องการ</small>
+            </div>
+          </label>
+          <select id="commentLanguage" onchange="randomizeComment()"></select>
+        </div>
+        <div style="display: flex; width: 100%; align-items: center; gap: 16px">
+          <div class="comment-result">
+            <div class="comment-result-top">
+              <span>SUGGESTED COMMENT</span>
+              <strong id="commentAvailability">—</strong>
+            </div>
+            <div id="randomCommentText" class="comment-result-text">
+              เลือก Category เพื่อเริ่มสุ่ม Comment
+            </div>
+          </div>
+
+          <div class="comment-modal-actions">
+            <button
+              class="random-button"
+              type="button"
+              onclick="randomizeComment()"
+            >
+              Random
+            </button>
+            <button
+              class="copy-button"
+              type="button"
+              onclick="copyCurrentComment()"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="knowledgeModal"
+      class="modal-overlay"
+      onclick="handleKnowledgeOverlay(event)"
+    >
+      <div class="knowledge-modal">
+        <div class="modal-handle"></div>
+        <button
+          class="modal-close knowledge-close"
+          type="button"
+          onclick="closeKnowledge()"
+        >
+          ×
+        </button>
+
+        <div id="knowledgeBadge" class="knowledge-badge">METRIC GUIDE</div>
+        <h2 id="knowledgeTitle">—</h2>
+        <p id="knowledgeSubtitle" class="knowledge-subtitle">—</p>
+        <div id="knowledgeBody" class="knowledge-body"></div>
+        <button class="knowledge-done" type="button" onclick="closeKnowledge()">
+          เข้าใจแล้ว
+        </button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>
