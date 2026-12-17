@@ -1,98 +1,204 @@
+"use strict";
 
 const API_URL =
   "https://script.google.com/macros/s/AKfycbxDtC13hJaa3KxAUZBXuwawXrcz-Fwbfvm_sM_ouaGjk8Vb4aDtRDBjFWKR1uCSJ4Ex/exec";
+const CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js";
+const CACHE_KEY = "wonbin_dashboard_cache_v2";
+const FETCH_TIMEOUT_MS = 25000;
+const DEFAULT_REFRESH_SECONDS = 300;
+
 let dashboardData = null;
+let lastRaw = "";
+let lastFetchAt = 0;
+let isFetching = false;
 
 let currentTab = "home";
-
 let priorityFilter = "all";
 
 let currentCommentCategory = "";
-
 let currentRandomComment = "";
-
 let currentCommentPost = null;
+let currentTwitterComment = "";
 
 let trendChart = null;
+let chartJsPromise = null;
+let chartDirty = true;
 
 let autoRefreshTimer = null;
-
 let toastTimer = null;
 
-
+/* =========================================================
+   Boot — แสดงข้อมูลจากแคชทันที แล้วค่อยดึงข้อมูลใหม่เบื้องหลัง
+   ========================================================= */
 document.addEventListener("DOMContentLoaded", function () {
-  switchTab("home", false);
+  const cached = readCache();
+
+  if (cached) {
+    applyData(cached.raw, cached.savedAt);
+  }
+
   loadDashboard();
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") return;
+    const seconds = getRefreshSeconds();
+    if (Date.now() - lastFetchAt > seconds * 1000) {
+      loadDashboard();
+    }
+  });
+
+  document.getElementById("commentOpenPost").addEventListener("click", copyAndOpenPost);
 });
 
-
-async function fetchDashboard() {
-  const response = await fetch(`${API_URL}?action=dashboard`);
-
-  if (!response.ok) {
-    throw new Error(`Unable to load dashboard (${response.status})`);
+function readCache() {
+  try {
+    const stored = localStorage.getItem(CACHE_KEY);
+    if (!stored) return null;
+    const parsed = JSON.parse(stored);
+    if (!parsed || typeof parsed.raw !== "string") return null;
+    return parsed;
+  } catch (error) {
+    return null;
   }
-
-  return await response.json();
 }
 
-const DASHBOARD_LOCAL_CACHE_KEY = "wonbin_dashboard_cache";
+function writeCache(raw) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), raw: raw }));
+  } catch (error) {
+    // พื้นที่เต็มหรือถูกปิดใช้งาน — ข้ามไป
+  }
+}
 
-async function loadDashboard() {
-  setLoading(true);
+async function fetchDashboardRaw() {
+  const controller = new AbortController();
+  const timer = setTimeout(function () {
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
 
   try {
-    const data = await fetchDashboard();
-
-    dashboardData = data || {};
-
-    renderDashboard();
-
-    setupAutoRefresh(
-      dashboardData.autoRefreshSeconds
-    );
-  } catch (error) {
-    console.error("Dashboard error:", error);
-
-    alert(
-      error?.message ||
-      "Unable to load dashboard"
-    );
+    const response = await fetch(API_URL + "?action=dashboard", {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw new Error("โหลดข้อมูลไม่สำเร็จ (" + response.status + ")");
+    }
+    return await response.text();
   } finally {
-    setLoading(false);
+    clearTimeout(timer);
   }
 }
 
+async function loadDashboard(options) {
+  const manual = Boolean(options && options.manual);
+  if (isFetching) return;
+  isFetching = true;
+  setSyncState("loading", dashboardData ? "กำลังอัปเดต…" : "กำลังโหลด…");
 
+  try {
+    const raw = await fetchDashboardRaw();
+    JSON.parse(raw); // ตรวจว่าเป็น JSON ถูกต้องก่อนเก็บแคช
+    lastFetchAt = Date.now();
+    writeCache(raw);
+    applyData(raw, lastFetchAt);
+    setSyncState("ok", "ล่าสุดแล้ว");
+    if (manual) showToast("อัปเดตข้อมูลแล้ว ✓");
+  } catch (error) {
+    console.error("Dashboard error:", error);
+    const message = error && error.name === "AbortError" ? "เซิร์ฟเวอร์ตอบช้า" : "โหลดไม่สำเร็จ";
+
+    if (dashboardData) {
+      setSyncState("error", message + " · แสดงข้อมูลเดิม");
+    } else {
+      setSyncState("error", message);
+      showLoadError();
+    }
+    if (manual) showToast(message + " ลองใหม่อีกครั้ง");
+  } finally {
+    isFetching = false;
+    setupAutoRefresh();
+  }
+}
+
+function manualRefresh() {
+  loadDashboard({ manual: true });
+}
+
+function applyData(raw, savedAt) {
+  if (raw === lastRaw) return; // ข้อมูลเหมือนเดิม ไม่ต้องวาดใหม่
+
+  let data;
+  try {
+    data = JSON.parse(raw) || {};
+  } catch (error) {
+    return;
+  }
+
+  lastRaw = raw;
+  dashboardData = data;
+  if (!lastFetchAt && savedAt) lastFetchAt = savedAt;
+  chartDirty = true;
+  renderDashboard();
+}
+
+function getRefreshSeconds() {
+  const value = Number(dashboardData && dashboardData.autoRefreshSeconds);
+  return value >= 10 ? value : DEFAULT_REFRESH_SECONDS;
+}
+
+function setupAutoRefresh() {
+  if (autoRefreshTimer) clearTimeout(autoRefreshTimer);
+
+  autoRefreshTimer = setTimeout(function () {
+    // ไม่ดึงข้อมูลตอนผู้ใช้สลับไปแอปอื่น หรือกำลังเปิดหน้าต่างคอมเมนต์อยู่
+    if (document.visibilityState !== "visible" || isAnyModalOpen()) {
+      setupAutoRefresh();
+      return;
+    }
+    loadDashboard();
+  }, getRefreshSeconds() * 1000);
+}
+
+function setSyncState(state, text) {
+  const dot = document.getElementById("syncDot");
+  const button = document.getElementById("refreshButton");
+  if (dot) dot.className = "sync-dot " + state;
+  if (button) button.classList.toggle("spinning", state === "loading");
+  setText("syncState", text);
+}
+
+function showLoadError() {
+  const html =
+    '<div class="empty">โหลดข้อมูลไม่สำเร็จ<br><button class="btn btn-dark" style="margin-top:12px" type="button" onclick="manualRefresh()">ลองใหม่</button></div>';
+  ["homePriorityList", "postsGrid", "insightPosts"].forEach(function (id) {
+    const element = document.getElementById(id);
+    if (element) element.innerHTML = html;
+  });
+}
+
+/* =========================================================
+   Render
+   ========================================================= */
 function renderDashboard() {
   const data = dashboardData || {};
 
   setText("campaignTitle", data.campaign || "WONBIN × CHANEL");
   setText("lastUpdated", data.updatedAt || "—");
-  setText("navUpdated", data.updatedAt || "—");
-  setText(
-    "refreshText",
-    data.autoRefreshSeconds ? data.autoRefreshSeconds + " sec" : "—",
-  );
-
-  renderMetrics(data.metrics || {});
-  renderHealth(data.health || {});
 
   setupPostFilters();
   setupHomeCampaignFilter();
   renderHomePriority();
   renderPostsPage();
+  renderTwitterPosts();
   renderInsightPosts();
 
   if (currentTab === "insights") {
-    setTimeout(function () {
-      renderTrend(data.history || []);
-    }, 80);
+    renderTrendIfNeeded();
   }
 }
 
-
-function switchTab(tab, scrollTop = true) {
+function switchTab(tab, scrollTop) {
   currentTab = tab;
 
   document.querySelectorAll("[data-tab-page]").forEach(function (page) {
@@ -100,139 +206,36 @@ function switchTab(tab, scrollTop = true) {
   });
 
   document.querySelectorAll("[data-tab-button]").forEach(function (button) {
-    button.classList.toggle("active", button.dataset.tabButton === tab);
+    const active = button.dataset.tabButton === tab;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
 
-  if (scrollTop) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  if (scrollTop !== false) {
+    window.scrollTo({ top: 0 });
   }
 
-  if (tab === "insights" && dashboardData) {
-    setTimeout(function () {
-      renderTrend(dashboardData.history || []);
-    }, 80);
+  if (tab === "insights") {
+    renderTrendIfNeeded();
   }
-}
-
-
-function renderMetrics(metrics) {
-  renderMetric("comments", metrics.comments);
-  renderMetric("likes", metrics.likes);
-  renderMetric("views", metrics.views);
-  renderMetric("shares", metrics.shares);
-  renderMetric("saves", metrics.saves);
-}
-
-function renderMetric(name, metric) {
-  const value = document.getElementById(name);
-  const target = document.getElementById(name + "Target");
-  const percent = document.getElementById(name + "Percent");
-  const progress = document.getElementById(name + "Progress");
-
-  if (!value || !target || !percent || !progress) {
-    return;
-  }
-
-  if (!metric || metric.available === false) {
-    value.textContent = "—";
-    target.textContent = "Data unavailable";
-    percent.textContent = "";
-    progress.style.width = "0%";
-    return;
-  }
-
-  value.textContent = formatCompactNumber(metric.actual);
-
-  if (Number(metric.target || 0) > 0) {
-    target.textContent = "Target " + formatCompactNumber(metric.target);
-    percent.textContent = formatPercent(metric.progress);
-  } else {
-    target.textContent = "No target";
-    percent.textContent = "";
-  }
-
-  progress.style.width = clampPercent(metric.progress) + "%";
-}
-
-function renderHealth(health) {
-  const progress = hasMetricValue(health.progress)
-    ? Number(health.progress)
-    : null;
-  const progressText = progress === null ? "—" : formatPercent(progress);
-
-  setText("heroProgress", progressText);
-  setText("healthProgress", progressText);
-  setText("healthRingValue", progressText);
-
-  setText(
-    "healthRemaining",
-    hasMetricValue(health.remaining)
-      ? formatCompactNumber(health.remaining)
-      : "—",
-  );
-
-  setText(
-    "healthNearTarget",
-    Number(health.nearTarget || 0) + "/" + Number(health.totalTracked || 0),
-  );
-
-  setRingProgress("heroRing", progress, "#4e8e51");
-  setRingProgress("healthRing", progress, "#789bd0");
-}
-
-function setRingProgress(id, value, color) {
-  const element = document.getElementById(id);
-
-  if (!element) {
-    return;
-  }
-
-  const progress = hasMetricValue(value) ? clampPercent(value) : 0;
-
-  element.style.background =
-    "conic-gradient(" +
-    color +
-    " 0%," +
-    color +
-    " " +
-    progress +
-    "%," +
-    "rgba(255,255,255,.65) " +
-    progress +
-    "%," +
-    "rgba(255,255,255,.65) 100%)";
 }
 
 function setupPostFilters() {
   const posts = getPosts();
+  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), "ทุกแบรนด์");
+  fillSelect("contentFilter", unique(posts.map((post) => post.contentType)), "ทุกประเภท");
+}
 
-  fillSelect(
-    "brandFilter",
-    unique(
-      posts.map(function (post) {
-        return post.brand;
-      }),
-    ),
-    "All brands",
-  );
-  fillSelect(
-    "contentFilter",
-    unique(
-      posts.map(function (post) {
-        return post.contentType;
-      }),
-    ),
-    "All content",
-  );
+function setupHomeCampaignFilter() {
+  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), "ทุกแคมเปญ");
 }
 
 function setPriorityFilter(value) {
   priorityFilter = value;
-
   document.querySelectorAll("[data-priority]").forEach(function (button) {
     button.classList.toggle("active", button.dataset.priority === value);
   });
-
   renderPostsPage();
 }
 
@@ -241,391 +244,50 @@ function getFilteredPosts() {
   const content = getSelectValue("contentFilter", "ALL");
 
   return getPosts().filter(function (post) {
-    if (
-      priorityFilter !== "all" &&
-      normalizePriority(post) !== priorityFilter
-    ) {
-      return false;
-    }
-
-    if (brand !== "ALL" && post.brand !== brand) {
-      return false;
-    }
-
-    if (content !== "ALL" && post.contentType !== content) {
-      return false;
-    }
-
+    if (priorityFilter !== "all" && normalizePriority(post) !== priorityFilter) return false;
+    if (brand !== "ALL" && post.brand !== brand) return false;
+    if (content !== "ALL" && post.contentType !== content) return false;
     return true;
   });
 }
 
-function setupHomeCampaignFilter() {
-  const posts = getPosts();
-  fillSelect(
-    "homeCampaignFilter",
-    unique(
-      posts.map(function (post) {
-        return post.brand;
-      }),
-    ),
-    "All Campaigns",
-  );
-}
-
 function getHomeFilteredPosts() {
   const brand = getSelectValue("homeCampaignFilter", "ALL");
-  return getPosts().filter(function (post) {
-    return brand === "ALL" || post.brand === brand;
-  });
-}
-
-function renderPriorityCounts() {
-  const counts = { high: 0, medium: 0, complete: 0 };
-
-  getPosts().forEach(function (post) {
-    const priority = normalizePriority(post);
-    if (counts[priority] !== undefined) {
-      counts[priority]++;
-    }
-  });
-
-  setText("countHigh", counts.high);
-  setText("countMedium", counts.medium);
-  setText("countComplete", counts.complete);
-}
-
-function updateHomeSummary(posts) {
-  setText("homePostCount", posts.length);
-
-  const available = posts.filter(function (post) {
-    return hasMetricValue(getPostProgress(post));
-  });
-
-  if (!available.length) {
-    setText("homeTotalLeft", "—");
-    setText("homeAverageProgress", "—");
-    return;
-  }
-
-  const totalLeft = available.reduce(function (sum, post) {
-    const left = getPostLeft(post);
-    return sum + (hasMetricValue(left) ? Number(left) : 0);
-  }, 0);
-
-  const average =
-    available.reduce(function (sum, post) {
-      return sum + Number(getPostProgress(post));
-    }, 0) / available.length;
-
-  setText("homeTotalLeft", formatCompactNumber(totalLeft));
-  setText("homeAverageProgress", formatPercent(average));
+  return getPosts().filter((post) => brand === "ALL" || post.brand === brand);
 }
 
 function renderHomePriority() {
-  const container = document.getElementById("homePriorityList");
-
-  if (!container) {
-    return;
-  }
-
-  renderPriorityCounts();
-
   const posts = sortPostsByPriority(getHomeFilteredPosts());
-
-  container.innerHTML = "";
-
-  if (!posts.length) {
-    container.innerHTML = createEmptyState("ยังไม่มี Post ที่กำลังติดตาม");
-  } else {
-    posts.forEach(function (post) {
-      container.appendChild(createPostCard(post));
-    });
-  }
-
-  updateHomeSummary(posts);
-}
-
-function switchPriorityTab(platform) {
-  const instagramTab = document.getElementById("priorityTabInstagram");
-  const twitterTab = document.getElementById("priorityTabTwitter");
-  const instagramPanel = document.getElementById("priorityInstagramPanel");
-  const twitterPanel = document.getElementById("priorityTwitterPanel");
-
-  const isInstagram = platform === "instagram";
-
-  if (instagramTab) {
-    instagramTab.classList.toggle("active", isInstagram);
-  }
-
-  if (twitterTab) {
-    twitterTab.classList.toggle("active", !isInstagram);
-  }
-
-  if (instagramPanel) {
-    instagramPanel.classList.toggle("active", isInstagram);
-  }
-
-  if (twitterPanel) {
-    twitterPanel.classList.toggle("active", !isInstagram);
-  }
-
-  if (!isInstagram) {
-    renderTwitterPosts();
-  }
-}
-
-
-function getTwitterPosts() {
-  if (
-    !dashboardData ||
-    !Array.isArray(dashboardData.twitterPosts)
-  ) {
-    return [];
-  }
-
-  return dashboardData.twitterPosts;
-}
-
-
-function renderTwitterPosts() {
-  const container =
-    document.getElementById("twitterPostList");
-
-  if (!container) {
-    return;
-  }
-
-  const posts = getTwitterPosts();
-
-  container.innerHTML = "";
-
-  if (!posts.length) {
-    container.innerHTML =
-      createEmptyState("ยังไม่มี Twitter / X Post");
-
-    return;
-  }
-
-  posts.forEach(function (post) {
-    const card =
-      document.createElement("article");
-
-    const title =
-      post.title ||
-      post.postId ||
-      "Twitter / X Post";
-
-    card.className =
-      "twitter-post-card";
-
-    card.innerHTML = `
-      <div class="twitter-post-main">
-
-        <div class="twitter-icon">
-          𝕏
-        </div>
-
-        <div class="twitter-post-info">
-
-          <div class="twitter-post-title">
-            ${escapeHtml(title)}
-          </div>
-
-          <div class="twitter-post-id">
-            ${escapeHtml(post.postId || "")}
-          </div>
-
-        </div>
-
-      </div>
-
-      ${
-        post.postUrl
-          ? `
-            <a
-              class="twitter-post-link"
-              href="${escapeHtml(post.postUrl)}"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              OPEN POST ✎
-            </a>
-          `
-          : ""
-      }
-    `;
-
-    container.appendChild(card);
-  });
-}
-
-function getTwitterComments() {
-  return getComments().filter(function (item) {
-    return (
-      String(item.category || "")
-        .trim()
-        .toUpperCase() === "TWITTER"
-    );
-  });
-}
-
-
-function randomTwitterComment() {
-  const box =
-    document.getElementById(
-      "twitterRandomComment"
-    );
-
-  if (!box) {
-    return;
-  }
-
-  let comments =
-    getTwitterComments();
-
-  if (!comments.length) {
-    box.textContent =
-      "ยังไม่มี Twitter comments";
-
-    return;
-  }
-
-  const currentText =
-    box.textContent.trim();
-
-  // ไม่สุ่มซ้ำอันเดิม ถ้ามีหลาย comment
-  if (
-    comments.length > 1 &&
-    currentText
-  ) {
-    const different =
-      comments.filter(function (item) {
-        return (
-          String(item.text || "").trim() !==
-          currentText
-        );
-      });
-
-    if (different.length) {
-      comments = different;
-    }
-  }
-
-  const randomIndex =
-    Math.floor(
-      Math.random() *
-      comments.length
-    );
-
-  const selected =
-    comments[randomIndex];
-
-  box.textContent =
-    selected?.text || "";
-}
-
-
-async function copyTwitterComment() {
-  const box =
-    document.getElementById(
-      "twitterRandomComment"
-    );
-
-  if (!box) {
-    return;
-  }
-
-  const text =
-    box.textContent.trim();
-
-  if (
-    !text ||
-    text ===
-      "กด RANDOM เพื่อสุ่มคอมเมนต์" ||
-    text ===
-      "ยังไม่มี Twitter comments"
-  ) {
-    showToast(
-      "ยังไม่มี Comment ให้ Copy"
-    );
-
-    return;
-  }
-
-  try {
-
-    await navigator.clipboard.writeText(
-      text
-    );
-
-    showToast(
-      "Copy comment แล้ว ✓"
-    );
-
-  } catch (error) {
-
-    const textarea =
-      document.createElement(
-        "textarea"
-      );
-
-    textarea.value = text;
-
-    textarea.style.position =
-      "fixed";
-
-    textarea.style.opacity =
-      "0";
-
-    document.body.appendChild(
-      textarea
-    );
-
-    textarea.focus();
-    textarea.select();
-
-    document.execCommand(
-      "copy"
-    );
-
-    textarea.remove();
-
-    showToast(
-      "Copy comment แล้ว ✓"
-    );
-  }
+  renderCardList("homePriorityList", posts, "ยังไม่มีโพสต์ที่กำลังติดตาม");
+  setText("homePostCount", posts.length);
 }
 
 function renderPostsPage() {
-  const container = document.getElementById("postsGrid");
+  const posts = sortPostsByPriority(getFilteredPosts());
+  renderCardList("postsGrid", posts, "ไม่พบโพสต์ที่ตรงกับตัวกรอง");
+  updatePostSummary(posts);
+}
 
-  if (!container) {
+function renderCardList(id, posts, emptyText) {
+  const container = document.getElementById(id);
+  if (!container) return;
+
+  if (!posts.length) {
+    container.innerHTML = createEmptyState(emptyText);
     return;
   }
 
-  const posts = sortPostsByPriority(getFilteredPosts());
-
-  container.innerHTML = "";
-
-  if (!posts.length) {
-    container.innerHTML = createEmptyState("ไม่พบ Post ที่ตรงกับ Filter");
-  } else {
-    posts.forEach(function (post) {
-      container.appendChild(createPostCard(post));
-    });
-  }
-
-  updatePostSummary(posts);
+  const fragment = document.createDocumentFragment();
+  posts.forEach(function (post) {
+    fragment.appendChild(createPostCard(post));
+  });
+  container.replaceChildren(fragment);
 }
 
 function updatePostSummary(posts) {
   setText("postCount", posts.length);
 
-  const available = posts.filter(function (post) {
-    return hasMetricValue(getPostProgress(post));
-  });
-
+  const available = posts.filter((post) => hasMetricValue(getPostProgress(post)));
   if (!available.length) {
     setText("postTotalLeft", "—");
     setText("postAverageProgress", "—");
@@ -636,11 +298,8 @@ function updatePostSummary(posts) {
     const left = getPostLeft(post);
     return sum + (hasMetricValue(left) ? Number(left) : 0);
   }, 0);
-
   const average =
-    available.reduce(function (sum, post) {
-      return sum + Number(getPostProgress(post));
-    }, 0) / available.length;
+    available.reduce((sum, post) => sum + Number(getPostProgress(post)), 0) / available.length;
 
   setText("postTotalLeft", formatCompactNumber(totalLeft));
   setText("postAverageProgress", formatPercent(average));
@@ -648,258 +307,146 @@ function updatePostSummary(posts) {
 
 function createPostCard(post) {
   const card = document.createElement("article");
-
   const priority = normalizePriority(post);
   const progress = getPostProgress(post);
   const target = getPostTarget(post);
   const left = getPostLeft(post);
-
   const progressValue = hasMetricValue(progress) ? clampPercent(progress) : 0;
 
   const title = post.title || post.postId || "Untitled Post";
   const brand = post.brand || "Campaign";
+  const imageUrl = post.imageUrl || post.thumbnailUrl || post.thumbnail || post.image || "";
 
-  const imageUrl =
-    post.imageUrl || post.thumbnailUrl || post.thumbnail || post.image || "";
+  const thumb = imageUrl
+    ? `<img src="${escapeHtml(imageUrl)}" alt="" width="60" height="60" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
+    : "📷";
 
-  const thumbClass = imageUrl
-    ? "tracker-thumb"
-    : "tracker-thumb tracker-thumb-fallback";
-
-  const thumbInner = imageUrl
-    ? `
-    <img
-      src="${escapeHtml(imageUrl)}"
-      alt=""
-      loading="lazy"
-      onload="console.log('IMAGE LOADED:', this.src)"
-      onerror="console.error('IMAGE FAILED:', this.src)"
-    >
-  `
-    : `<span>📷</span>`;
-
-  card.className = "tracker-card priority-" + priority;
-
+  card.className = "post-card priority-" + priority;
   card.innerHTML = `
-
-    <div class="tracker-card-top">
-
-      <div class="${thumbClass}">
-        ${thumbInner}
-      </div>
-
-      <div class="tracker-card-head">
-
-        <div class="tracker-title-line">
-          ${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span>
+    <div class="post-top">
+      <div class="post-thumb">${thumb}</div>
+      <div class="post-head">
+        <div class="post-title">${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span></div>
+        <div class="post-meta">
+          <span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>
+          <span>❤︎ ${formatCompactMetric(post.likes)}</span>
         </div>
+      </div>
+    </div>
 
-        <div class="tracker-likes">
-          ❤︎ ${formatCompactMetric(post.likes)}
+    <div>
+      <div class="post-numbers">
+        <div>
+          <small>คอมเมนต์</small>
+          <div class="post-count">${formatMetric(post.comments)}${
+            target > 0 ? ` <span>/ ${formatNumber(target)}</span>` : ""
+          }</div>
         </div>
-
+        <div class="post-left">
+          <small>ขาดอีก</small>
+          <strong>${hasMetricValue(left) ? formatNumber(left) : "—"}</strong>
+        </div>
       </div>
-
+      <div class="progress" style="margin-top:8px"><div style="width:${progressValue}%"></div></div>
+      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : "ไม่มีข้อมูลเป้าหมาย"}</div>
     </div>
 
-    <div class="tracker-numbers">
-
-      <div class="tracker-fraction">
-        <strong>${formatMetric(post.comments)}</strong>
-        ${target > 0 ? `<span>/ ${formatNumber(target)}</span>` : ""}
-      </div>
-
-      <div class="tracker-left">
-        <strong>${hasMetricValue(left) ? formatNumber(left) : "—"}</strong>
-        <span>LEFT</span>
-      </div>
-
+    <div class="btn-row">
+      <button type="button" class="btn btn-dark" data-comment-post>✎ สุ่มคอมเมนต์</button>
+      ${
+        post.postUrl
+          ? `<a class="btn btn-outline" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด IG ↗</a>`
+          : `<button type="button" class="btn btn-outline" disabled>ไม่มีลิงก์</button>`
+      }
     </div>
-
-     <div class="tracker-progress">
-       <div style="width:${progressValue}%;"></div>
-     </div>
-
-    <div class="tracker-actions">
-<button type="button" class="tracker-comment" data-comment-post>
-        COMMENT
-      </button>
-      <button type="button" class="tracker-open" data-open-post ${post.postUrl ? "" : "disabled"}>
-        LINK IG ᯓ★
-      </button>
-    </div>
-
   `;
 
-  const openButton = card.querySelector("[data-open-post]");
-  if (openButton && post.postUrl) {
-    openButton.addEventListener("click", function () {
-      window.open(post.postUrl, "_blank", "noopener,noreferrer");
-    });
-  }
-
-  const commentButton = card.querySelector("[data-comment-post]");
-  if (commentButton) {
-    commentButton.addEventListener("click", function () {
-      openCommentModal(post);
-    });
-  }
+  card.querySelector("[data-comment-post]").addEventListener("click", function () {
+    openCommentModal(post);
+  });
 
   return card;
 }
 
+/* =========================================================
+   Twitter / X
+   ========================================================= */
+function switchPriorityTab(platform) {
+  const isInstagram = platform === "instagram";
+  document.getElementById("priorityTabInstagram").classList.toggle("active", isInstagram);
+  document.getElementById("priorityTabTwitter").classList.toggle("active", !isInstagram);
+  document.getElementById("priorityInstagramPanel").classList.toggle("active", isInstagram);
+  document.getElementById("priorityTwitterPanel").classList.toggle("active", !isInstagram);
 
-function getContentTypeIcon(contentType) {
-  const type = String(contentType || "").toLowerCase();
-
-  if (type.includes("video") || type.includes("reel")) {
-    return "▶";
-  }
-
-  if (type.includes("event")) {
-    return "✦";
-  }
-
-  if (type.includes("photo") || type.includes("image")) {
-    return "▧";
-  }
-
-  return "✿";
-}
-
-
-function getPosts() {
-  if (!dashboardData || !Array.isArray(dashboardData.posts)) {
-    return [];
-  }
-  return dashboardData.posts;
-}
-
-function getPostTarget(post) {
-  if (hasMetricValue(post.commentTarget) && Number(post.commentTarget) > 0) {
-    return Number(post.commentTarget);
-  }
-
-  const globalMetric =
-    dashboardData && dashboardData.metrics
-      ? dashboardData.metrics.comments
-      : null;
-
-  if (globalMetric && hasMetricValue(globalMetric.target)) {
-    return Number(globalMetric.target);
-  }
-
-  return 0;
-}
-
-function getPostProgress(post) {
-  if (hasMetricValue(post.commentProgress)) {
-    return Number(post.commentProgress);
-  }
-
-  if (!hasMetricValue(post.comments)) {
-    return null;
-  }
-
-  const target = getPostTarget(post);
-
-  if (target <= 0) {
-    return null;
-  }
-
-  return (Number(post.comments) / target) * 100;
-}
-
-function getPostLeft(post) {
-  if (hasMetricValue(post.commentLeft)) {
-    return Math.max(Number(post.commentLeft), 0);
-  }
-
-  if (!hasMetricValue(post.comments)) {
-    return null;
-  }
-
-  const target = getPostTarget(post);
-
-  if (target <= 0) {
-    return null;
-  }
-
-  return Math.max(target - Number(post.comments), 0);
-}
-
-function normalizePriority(post) {
-  if (
-    post.priority === "high" ||
-    post.priority === "medium" ||
-    post.priority === "complete" ||
-    post.priority === "unavailable"
-  ) {
-    return post.priority;
-  }
-
-  const progress = getPostProgress(post);
-
-  if (!hasMetricValue(progress)) {
-    return "unavailable";
-  }
-
-  if (Number(progress) >= 80) {
-    return "complete";
-  }
-
-  if (Number(progress) >= 60) {
-    return "medium";
-  }
-
-  return "high";
-}
-
-function sortPostsByPriority(posts) {
-  const order = { high: 0, medium: 1, complete: 2, unavailable: 3 };
-
-  return [...posts].sort(function (a, b) {
-    const aPriority = normalizePriority(a);
-    const bPriority = normalizePriority(b);
-
-    if (order[aPriority] !== order[bPriority]) {
-      return order[aPriority] - order[bPriority];
-    }
-
-    const aProgress = getPostProgress(a);
-    const bProgress = getPostProgress(b);
-
-    const aValue = hasMetricValue(aProgress) ? Number(aProgress) : 999999;
-    const bValue = hasMetricValue(bProgress) ? Number(bProgress) : 999999;
-
-    return aValue - bValue;
-  });
-}
-
-function getPriorityLabel(priority) {
-  switch (priority) {
-    case "high":
-      return "PRIORITY";
-    case "medium":
-      return "IN PROGRESS";
-    case "complete":
-      return "NEAR TARGET";
-    default:
-      return "DATA UNAVAILABLE";
+  if (!isInstagram && !currentTwitterComment) {
+    randomTwitterComment();
   }
 }
 
+function getTwitterPosts() {
+  return dashboardData && Array.isArray(dashboardData.twitterPosts) ? dashboardData.twitterPosts : [];
+}
+
+function renderTwitterPosts() {
+  const container = document.getElementById("twitterPostList");
+  if (!container) return;
+
+  const posts = getTwitterPosts();
+  if (!posts.length) {
+    container.innerHTML = createEmptyState("ยังไม่มีโพสต์ 𝕏 ในตอนนี้");
+    return;
+  }
+
+  container.innerHTML = posts
+    .map(function (post) {
+      const title = post.title || post.postId || "Twitter / X Post";
+      const link = post.postUrl
+        ? `<a class="btn btn-dark" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด ↗</a>`
+        : "";
+      return `
+        <article class="x-card">
+          <div class="x-icon">𝕏</div>
+          <div class="x-info">
+            <strong>${escapeHtml(title)}</strong>
+            <small>${escapeHtml(post.postId || "")}</small>
+          </div>
+          ${link}
+        </article>`;
+    })
+    .join("");
+}
+
+function getTwitterComments() {
+  return getComments().filter(
+    (item) => String(item.category || "").trim().toUpperCase() === "TWITTER",
+  );
+}
+
+function randomTwitterComment() {
+  const comments = getTwitterComments();
+  if (!comments.length) {
+    currentTwitterComment = "";
+    setText("twitterRandomComment", dashboardData ? "ยังไม่มีคอมเมนต์สำหรับ 𝕏" : "กำลังโหลด…");
+    return;
+  }
+  currentTwitterComment = pickDifferent(comments, currentTwitterComment);
+  setText("twitterRandomComment", currentTwitterComment);
+}
+
+function copyTwitterComment() {
+  copyText(currentTwitterComment);
+}
+
+/* =========================================================
+   Comment modal
+   ========================================================= */
 function openCommentModal(post) {
   currentCommentPost = post || null;
   currentRandomComment = "";
 
-  setText("commentModalPost", post.title || post.postId || "Selected Post");
-
   setText(
-    "commentModalPostMeta",
-    [post.platform || "Instagram", post.contentType || "Post", post.brand || ""]
-      .filter(Boolean)
-      .join(" · "),
+    "commentModalPost",
+    [post.brand, post.title || post.postId, post.contentType].filter(Boolean).join(" · "),
   );
 
   const categories = getCommentCategories();
@@ -907,10 +454,7 @@ function openCommentModal(post) {
 
   if (preferred && categories.includes(preferred)) {
     currentCommentCategory = preferred;
-  } else if (
-    !currentCommentCategory ||
-    !categories.includes(currentCommentCategory)
-  ) {
+  } else if (!categories.includes(currentCommentCategory)) {
     currentCommentCategory = categories[0] || "";
   }
 
@@ -918,475 +462,316 @@ function openCommentModal(post) {
   renderCommentLanguages();
   randomizeComment();
 
-  const modal = document.getElementById("commentModal");
+  const openButton = document.getElementById("commentOpenPost");
+  openButton.hidden = !post.postUrl;
 
-  if (modal) {
-    modal.classList.add("active");
-  }
-
-  lockBody();
+  openModal("commentModal");
 }
 
 function closeCommentModal() {
-  const modal = document.getElementById("commentModal");
-
-  if (modal) {
-    modal.classList.remove("active");
-  }
-
+  closeModal("commentModal");
   currentCommentPost = null;
-
-  unlockBodyIfNoModal();
 }
 
 function handleCommentOverlay(event) {
-  if (event.target && event.target.id === "commentModal") {
-    closeCommentModal();
-  }
+  if (event.target && event.target.id === "commentModal") closeCommentModal();
 }
 
 function getComments() {
-  if (!dashboardData || !Array.isArray(dashboardData.comments)) {
-    return [];
-  }
-
-  return dashboardData.comments.filter(function (item) {
-    if (!item) {
-      return false;
-    }
-    if (!String(item.text || "").trim()) {
-      return false;
-    }
-    if (item.enabled === false) {
-      return false;
-    }
-
-    return true;
-  });
+  if (!dashboardData || !Array.isArray(dashboardData.comments)) return [];
+  return dashboardData.comments.filter(
+    (item) => item && String(item.text || "").trim() && item.enabled !== false,
+  );
 }
 
 function getCommentCategories() {
-  return unique(
-    getComments().map(function (item) {
-      return String(item.category || "").trim();
-    }),
-  );
+  return unique(getComments().map((item) => String(item.category || "").trim()));
 }
 
 function renderCommentCategories() {
   const container = document.getElementById("commentCategoryChips");
-
-  if (!container) {
-    return;
-  }
+  if (!container) return;
 
   const categories = getCommentCategories();
-
-  container.innerHTML = "";
-
   if (!categories.length) {
-    container.innerHTML =
-      '<span style="font-size:8px;color:#8f7c74;">No category available</span>';
+    container.innerHTML = '<span class="muted">ยังไม่มีหัวข้อ</span>';
     return;
   }
 
+  container.innerHTML = "";
   categories.forEach(function (category) {
     const button = document.createElement("button");
-
     button.type = "button";
-    button.className =
-      "comment-category" +
-      (category === currentCommentCategory ? " active" : "");
+    button.className = "chip" + (category === currentCommentCategory ? " active" : "");
     button.textContent = category;
-
     button.addEventListener("click", function () {
       currentCommentCategory = category;
       currentRandomComment = "";
-      renderCommentCategories();
+      container.querySelectorAll(".chip").forEach((chip) => chip.classList.toggle("active", chip === button));
       renderCommentLanguages();
       randomizeComment();
     });
-
     container.appendChild(button);
   });
 }
 
 function renderCommentLanguages() {
-  const comments = getComments().filter(function (item) {
-    return (
-      !currentCommentCategory ||
-      String(item.category || "").trim() === currentCommentCategory
-    );
-  });
-
   const languages = unique(
-    comments.map(function (item) {
-      return String(item.language || "").trim();
-    }),
+    getComments()
+      .filter(
+        (item) =>
+          !currentCommentCategory || String(item.category || "").trim() === currentCommentCategory,
+      )
+      .map((item) => String(item.language || "").trim()),
   );
-
   fillSelect("commentLanguage", languages, null);
 }
 
 function randomizeComment() {
   const language = getSelectValue("commentLanguage", "");
-
-  let comments = getComments().filter(function (item) {
+  const comments = getComments().filter(function (item) {
     const categoryMatch =
-      !currentCommentCategory ||
-      String(item.category || "").trim() === currentCommentCategory;
-    const languageMatch =
-      !language || String(item.language || "").trim() === language;
-
+      !currentCommentCategory || String(item.category || "").trim() === currentCommentCategory;
+    const languageMatch = !language || String(item.language || "").trim() === language;
     return categoryMatch && languageMatch;
   });
 
-  setText(
-    "commentAvailability",
-    comments.length
-      ? comments.length + " comments available"
-      : "No comments available",
-  );
+  setText("commentAvailability", comments.length ? comments.length + " แบบ" : "ไม่มีข้อความ");
 
   if (!comments.length) {
     currentRandomComment = "";
-    setText(
-      "randomCommentText",
-      "ไม่มี Comment สำหรับ Category และภาษาที่เลือก",
-    );
+    setText("randomCommentText", "ไม่มีคอมเมนต์สำหรับหัวข้อและภาษาที่เลือก");
     return;
   }
 
-  if (comments.length > 1 && currentRandomComment) {
-    const different = comments.filter(function (item) {
-      return item.text !== currentRandomComment;
-    });
-
-    if (different.length) {
-      comments = different;
-    }
-  }
-
-  const randomIndex = Math.floor(Math.random() * comments.length);
-  const selected = comments[randomIndex];
-
-  currentRandomComment = selected ? String(selected.text || "") : "";
-
+  currentRandomComment = pickDifferent(comments, currentRandomComment);
   setText("randomCommentText", currentRandomComment || "—");
 }
 
-async function copyCurrentComment() {
-  if (!currentRandomComment) {
-    showToast("ยังไม่มี Comment ให้ Copy");
+function copyCurrentComment() {
+  copyText(currentRandomComment);
+}
+
+function copyAndOpenPost() {
+  if (!currentCommentPost || !currentCommentPost.postUrl) return;
+  if (currentRandomComment) copyText(currentRandomComment, "คัดลอกแล้ว — วางในช่องคอมเมนต์ได้เลย ✓");
+  window.open(currentCommentPost.postUrl, "_blank", "noopener,noreferrer");
+}
+
+function pickDifferent(items, current) {
+  let pool = items;
+  if (items.length > 1 && current) {
+    const different = items.filter((item) => String(item.text || "").trim() !== current);
+    if (different.length) pool = different;
+  }
+  const selected = pool[Math.floor(Math.random() * pool.length)];
+  return selected ? String(selected.text || "").trim() : "";
+}
+
+function copyText(text, successMessage) {
+  const message = successMessage || "คัดลอกคอมเมนต์แล้ว ✓";
+  if (!text) {
+    showToast("ยังไม่มีคอมเมนต์ให้คัดลอก");
     return;
   }
 
-  try {
-    await navigator.clipboard.writeText(currentRandomComment);
-    showToast("Copy comment แล้ว ✓");
-  } catch (error) {
-    const textarea = document.createElement("textarea");
-
-    textarea.value = currentRandomComment;
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-
-    document.body.appendChild(textarea);
-
-    textarea.focus();
-    textarea.select();
-
-    document.execCommand("copy");
-
-    textarea.remove();
-
-    showToast("Copy comment แล้ว ✓");
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(
+      () => showToast(message),
+      () => fallbackCopy(text, message),
+    );
+  } else {
+    fallbackCopy(text, message);
   }
 }
 
+function fallbackCopy(text, message) {
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch (error) {
+    ok = false;
+  }
+  textarea.remove();
+  showToast(ok ? message : "คัดลอกไม่สำเร็จ กดค้างที่ข้อความเพื่อคัดลอก");
+}
+
+/* =========================================================
+   Insights
+   ========================================================= */
 function renderInsightPosts() {
   const container = document.getElementById("insightPosts");
-
-  if (!container) {
-    return;
-  }
+  if (!container) return;
 
   const posts = getPosts();
-
-  container.innerHTML = "";
-
   if (!posts.length) {
     container.innerHTML = createEmptyState("ยังไม่มีข้อมูล Insight");
     return;
   }
 
-  posts.forEach(function (post) {
-    const row = document.createElement("article");
-
-    row.className = "insight-row";
-
-    row.innerHTML = `
-
-      <div class="insight-title">
-        <strong>${escapeHtml(post.title || post.postId || "Untitled Post")}</strong>
-        <span>${escapeHtml(post.contentType || "Post")} · ${escapeHtml(post.brand || "—")}</span>
-      </div>
-
-      <div class="insight-value">
-        <span>COMMENTS</span>
-        <strong>${formatCompactMetric(post.comments)}</strong>
-      </div>
-
-      <div class="insight-value">
-        <span>LIKES</span>
-        <strong>${formatCompactMetric(post.likes)}</strong>
-      </div>
-
-      <div class="insight-value">
-        <span>VIEWS</span>
-        <strong>${formatCompactMetric(post.views)}</strong>
-      </div>
-       <div class="insight-value">
-        <span>REPOST</span>
-        <strong>${formatCompactMetric(post.saves)}</strong>
-      </div>
-
-       <div class="insight-value">
-        <span>SHARES</span>
-        <strong>${formatCompactMetric(post.shares)}</strong>
-      </div>
-    `;
-
-    container.appendChild(row);
-  });
+  container.innerHTML = posts
+    .map(function (post) {
+      return `
+        <article class="card insight-row">
+          <h3>${escapeHtml(post.title || post.postId || "Untitled Post")}</h3>
+          <small>${escapeHtml(post.contentType || "Post")} · ${escapeHtml(post.brand || "—")}</small>
+          <div class="insight-values">
+            <div><span>COMMENTS</span><strong>${formatCompactMetric(post.comments)}</strong></div>
+            <div><span>LIKES</span><strong>${formatCompactMetric(post.likes)}</strong></div>
+            <div><span>VIEWS</span><strong>${formatCompactMetric(post.views)}</strong></div>
+            <div><span>REPOSTS</span><strong>${formatCompactMetric(post.saves)}</strong></div>
+            <div><span>SHARES</span><strong>${formatCompactMetric(post.shares)}</strong></div>
+          </div>
+        </article>`;
+    })
+    .join("");
 }
 
+// โหลด Chart.js เฉพาะตอนเปิดหน้า Insights เท่านั้น
+function loadChartJs() {
+  if (window.Chart) return Promise.resolve();
+  if (chartJsPromise) return chartJsPromise;
+
+  chartJsPromise = new Promise(function (resolve, reject) {
+    const script = document.createElement("script");
+    script.src = CHART_JS_URL;
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = function () {
+      chartJsPromise = null;
+      reject(new Error("Chart.js failed to load"));
+    };
+    document.head.appendChild(script);
+  });
+  return chartJsPromise;
+}
+
+function renderTrendIfNeeded() {
+  if (!dashboardData || (!chartDirty && trendChart)) return;
+
+  const loadingEl = document.getElementById("chartLoading");
+  if (loadingEl && !trendChart) {
+    loadingEl.hidden = false;
+    loadingEl.textContent = "กำลังโหลดกราฟ…";
+  }
+
+  loadChartJs().then(
+    function () {
+      if (loadingEl) loadingEl.hidden = true;
+      chartDirty = false;
+      renderTrend(dashboardData.history || []);
+    },
+    function () {
+      if (loadingEl) loadingEl.textContent = "โหลดกราฟไม่สำเร็จ";
+    },
+  );
+}
 
 function renderTrend(history) {
   const canvas = document.getElementById("trendChart");
+  if (!canvas || !window.Chart) return;
 
-  if (!canvas) {
-    return;
-  }
-
-  if (trendChart) {
-    trendChart.destroy();
-    trendChart = null;
-  }
-
-  const grouped = {};
+  const grouped = new Map();
+  const metrics = ["likes", "comments", "views", "shares", "saves"];
 
   (history || []).forEach(function (row) {
     const time = getTimeValue(row.recordedAt);
+    if (!time) return;
 
-    if (!time) {
-      return;
+    let point = grouped.get(time);
+    if (!point) {
+      point = { time: time, label: formatChartDate(row.recordedAt) };
+      grouped.set(time, point);
     }
-
-    const key = String(time);
-
-    if (!grouped[key]) {
-      grouped[key] = {
-        time: time,
-        label: formatChartDate(row.recordedAt),
-
-        likes: 0,
-        comments: 0,
-        views: 0,
-        shares: 0,
-        saves: 0,
-
-        hasLikes: false,
-        hasComments: false,
-        hasViews: false,
-        hasShares: false,
-        hasSaves: false,
-      };
-    }
-
-    if (hasMetricValue(row.likes)) {
-      grouped[key].likes += Number(row.likes);
-      grouped[key].hasLikes = true;
-    }
-
-    if (hasMetricValue(row.comments)) {
-      grouped[key].comments += Number(row.comments);
-      grouped[key].hasComments = true;
-    }
-
-    if (hasMetricValue(row.views)) {
-      grouped[key].views += Number(row.views);
-      grouped[key].hasViews = true;
-    }
-
-    if (hasMetricValue(row.shares)) {
-      grouped[key].shares += Number(row.shares);
-      grouped[key].hasShares = true;
-    }
-
-    if (hasMetricValue(row.saves)) {
-      grouped[key].saves += Number(row.saves);
-      grouped[key].hasSaves = true;
-    }
+    metrics.forEach(function (key) {
+      if (hasMetricValue(row[key])) {
+        point[key] = (point[key] || 0) + Number(row[key]);
+      }
+    });
   });
 
-  const points = Object.values(grouped).sort(function (a, b) {
-    return a.time - b.time;
+  const points = Array.from(grouped.values()).sort((a, b) => a.time - b.time);
+  const series = [
+    ["Likes", "likes", "#ff3fd2"],
+    ["Comments", "comments", "#5f8f0a"],
+    ["Views", "views", "#14a3b8"],
+    ["Shares", "shares", "#8b5cf6"],
+    ["Reposts", "saves", "#f59e0b"],
+  ];
+
+  const labels = points.map((point) => point.label);
+  const datasets = series.map(function (item) {
+    return {
+      label: item[0],
+      data: points.map((point) => (point[item[1]] === undefined ? null : point[item[1]])),
+      borderColor: item[2],
+      backgroundColor: item[2],
+      borderWidth: 2,
+      pointRadius: points.length > 40 ? 0 : 2,
+      pointHoverRadius: 4,
+      tension: 0.35,
+      spanGaps: false,
+    };
   });
+
+  if (trendChart) {
+    trendChart.data.labels = labels;
+    trendChart.data.datasets = datasets;
+    trendChart.update("none");
+    return;
+  }
+
+  const font = { family: "Bai Jamjuree, sans-serif", size: 11 };
 
   trendChart = new Chart(canvas, {
     type: "line",
-
-    data: {
-      labels: points.map(function (item) {
-        return item.label;
-      }),
-
-      datasets: [
-        {
-          label: "Likes",
-          data: points.map(function (item) {
-            return item.hasLikes ? item.likes : null;
-          }),
-          borderColor: "#dd6474",
-          backgroundColor: "#dd6474",
-          borderWidth: 2,
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.35,
-          spanGaps: false,
-        },
-
-        {
-          label: "Comments",
-          data: points.map(function (item) {
-            return item.hasComments ? item.comments : null;
-          }),
-          borderColor: "#c94d52",
-          backgroundColor: "#c94d52",
-          borderWidth: 2,
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.35,
-          spanGaps: false,
-        },
-
-        {
-          label: "Views",
-          data: points.map(function (item) {
-            return item.hasViews ? item.views : null;
-          }),
-          borderColor: "#4e8e51",
-          backgroundColor: "#4e8e51",
-          borderWidth: 2,
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.35,
-          spanGaps: false,
-        },
-
-        {
-          label: "Shares",
-          data: points.map(function (item) {
-            return item.hasShares ? item.shares : null;
-          }),
-          borderColor: "#8b5cf6",
-          backgroundColor: "#8b5cf6",
-          borderWidth: 2,
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.35,
-          spanGaps: false,
-        },
-
-        {
-          label: "Reposts",
-          data: points.map(function (item) {
-            return item.hasSaves ? item.saves : null;
-          }),
-          borderColor: "#f59e0b",
-          backgroundColor: "#f59e0b",
-          borderWidth: 2,
-          pointRadius: 2,
-          pointHoverRadius: 4,
-          tension: 0.35,
-          spanGaps: false,
-        },
-      ],
-    },
-
+    data: { labels: labels, datasets: datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-
-      interaction: {
-        mode: "index",
-        intersect: false,
-      },
-
+      animation: false,
+      normalized: true,
+      interaction: { mode: "index", intersect: false },
       plugins: {
-        legend: {
-          display: false,
-        },
-
+        legend: { display: false },
         tooltip: {
-          backgroundColor: "#3c322e",
+          backgroundColor: "#d81bac",
           titleColor: "#fffaf0",
-          bodyColor: "#f5ded0",
-          borderColor: "#725145",
-          borderWidth: 1,
+          bodyColor: "#ece1c8",
           padding: 10,
+          titleFont: font,
+          bodyFont: font,
+          callbacks: {
+            label: (ctx) => ctx.dataset.label + ": " + formatCompactNumber(ctx.parsed.y),
+          },
         },
       },
-
       scales: {
         x: {
-          border: {
-            display: false,
-          },
-
-          grid: {
-            display: false,
-          },
-
-          ticks: {
-            color: "#8f7c74",
-            font: {
-              family: "Bai Jamjuree",
-              size: 8,
-            },
-            maxTicksLimit: 5,
-          },
+          border: { display: false },
+          grid: { display: false },
+          ticks: { color: "#7a7064", font: font, maxTicksLimit: 5, maxRotation: 0 },
         },
-
         y: {
           beginAtZero: true,
-
-          border: {
-            display: false,
-          },
-
-          grid: {
-            color: "rgba(114,81,69,.08)",
-          },
-
-          ticks: {
-            color: "#8f7c74",
-            font: {
-              family: "Bai Jamjuree",
-              size: 8,
-            },
-
-            callback: function (value) {
-              return formatCompactNumber(value);
-            },
-          },
+          border: { display: false },
+          grid: { color: "rgba(114,81,69,.08)" },
+          ticks: { color: "#7a7064", font: font, callback: (value) => formatCompactNumber(value) },
         },
       },
     },
   });
 }
 
+/* =========================================================
+   Knowledge
+   ========================================================= */
 const KNOWLEDGE = {
   emv: {
     badge: "VALUE METRIC",
@@ -1452,86 +837,44 @@ const KNOWLEDGE = {
 
 function openKnowledge(type) {
   const item = KNOWLEDGE[type];
-
-  if (!item) {
-    return;
-  }
+  if (!item) return;
 
   setText("knowledgeBadge", item.badge);
   setText("knowledgeTitle", item.title);
   setText("knowledgeSubtitle", item.subtitle);
-
-  const body = document.getElementById("knowledgeBody");
-
-  if (body) {
-    body.innerHTML = item.body;
-  }
-
-  const modal = document.getElementById("knowledgeModal");
-
-  if (modal) {
-    modal.classList.add("active");
-  }
-
-  lockBody();
+  document.getElementById("knowledgeBody").innerHTML = item.body;
+  openModal("knowledgeModal");
 }
 
 function closeKnowledge() {
-  const modal = document.getElementById("knowledgeModal");
-
-  if (modal) {
-    modal.classList.remove("active");
-  }
-
-  unlockBodyIfNoModal();
+  closeModal("knowledgeModal");
 }
 
 function handleKnowledgeOverlay(event) {
-  if (event.target && event.target.id === "knowledgeModal") {
-    closeKnowledge();
-  }
+  if (event.target && event.target.id === "knowledgeModal") closeKnowledge();
 }
 
+/* =========================================================
+   Modal helpers
+   ========================================================= */
+let lastFocused = null;
 
-function setupAutoRefresh(seconds) {
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer);
-  }
-
-  const value = Number(seconds || 0);
-
-  if (value < 10) {
-    return;
-  }
-
-  autoRefreshTimer = setInterval(function () {
-    if (isAnyModalOpen()) {
-      return;
-    }
-
-    refreshDashboardSilently();
-  }, value * 1000);
-}
-
-async function refreshDashboardSilently() {
-  try {
-    const data = await fetchDashboard();
-
-    dashboardData = data || {};
-
-    renderDashboard();
-  } catch (error) {
-    console.error("Auto refresh error:", error);
-  }
-}
-
-function lockBody() {
+function openModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  lastFocused = document.activeElement;
+  modal.classList.add("active");
   document.body.style.overflow = "hidden";
+  const closeButton = modal.querySelector(".close-btn");
+  if (closeButton) closeButton.focus({ preventScroll: true });
 }
 
-function unlockBodyIfNoModal() {
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.classList.remove("active");
   if (!isAnyModalOpen()) {
     document.body.style.overflow = "";
+    if (lastFocused && lastFocused.focus) lastFocused.focus({ preventScroll: true });
   }
 }
 
@@ -1539,101 +882,131 @@ function isAnyModalOpen() {
   return Boolean(document.querySelector(".modal-overlay.active"));
 }
 
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") return;
+  if (document.getElementById("commentModal").classList.contains("active")) {
+    closeCommentModal();
+  } else if (document.getElementById("knowledgeModal").classList.contains("active")) {
+    closeKnowledge();
+  }
+});
 
+/* =========================================================
+   Data helpers
+   ========================================================= */
+function getPosts() {
+  return dashboardData && Array.isArray(dashboardData.posts) ? dashboardData.posts : [];
+}
+
+function getPostTarget(post) {
+  if (hasMetricValue(post.commentTarget) && Number(post.commentTarget) > 0) {
+    return Number(post.commentTarget);
+  }
+  const globalMetric = dashboardData && dashboardData.metrics ? dashboardData.metrics.comments : null;
+  if (globalMetric && hasMetricValue(globalMetric.target)) {
+    return Number(globalMetric.target);
+  }
+  return 0;
+}
+
+function getPostProgress(post) {
+  if (hasMetricValue(post.commentProgress)) return Number(post.commentProgress);
+  if (!hasMetricValue(post.comments)) return null;
+  const target = getPostTarget(post);
+  if (target <= 0) return null;
+  return (Number(post.comments) / target) * 100;
+}
+
+function getPostLeft(post) {
+  if (hasMetricValue(post.commentLeft)) return Math.max(Number(post.commentLeft), 0);
+  if (!hasMetricValue(post.comments)) return null;
+  const target = getPostTarget(post);
+  if (target <= 0) return null;
+  return Math.max(target - Number(post.comments), 0);
+}
+
+function normalizePriority(post) {
+  if (["high", "medium", "complete", "unavailable"].includes(post.priority)) {
+    return post.priority;
+  }
+  const progress = getPostProgress(post);
+  if (!hasMetricValue(progress)) return "unavailable";
+  if (Number(progress) >= 80) return "complete";
+  if (Number(progress) >= 60) return "medium";
+  return "high";
+}
+
+function sortPostsByPriority(posts) {
+  const order = { high: 0, medium: 1, complete: 2, unavailable: 3 };
+  return [...posts].sort(function (a, b) {
+    const diff = order[normalizePriority(a)] - order[normalizePriority(b)];
+    if (diff) return diff;
+    const aProgress = getPostProgress(a);
+    const bProgress = getPostProgress(b);
+    return (
+      (hasMetricValue(aProgress) ? Number(aProgress) : 999999) -
+      (hasMetricValue(bProgress) ? Number(bProgress) : 999999)
+    );
+  });
+}
+
+function getPriorityLabel(priority) {
+  switch (priority) {
+    case "high":
+      return "ต้องดัน";
+    case "medium":
+      return "กำลังไป";
+    case "complete":
+      return "ใกล้เป้า";
+    default:
+      return "ไม่มีข้อมูล";
+  }
+}
+
+/* =========================================================
+   Generic helpers
+   ========================================================= */
 function fillSelect(id, values, allLabel) {
   const select = document.getElementById(id);
-
-  if (!select) {
-    return;
-  }
+  if (!select) return;
 
   const previous = select.value;
-
-  select.innerHTML = "";
-
-  if (allLabel) {
-    const option = document.createElement("option");
-
-    option.value = "ALL";
-    option.textContent = allLabel;
-
-    select.appendChild(option);
-  }
-
+  const options = [];
+  if (allLabel) options.push(new Option(allLabel, "ALL"));
   values.forEach(function (value) {
-    if (!value) {
-      return;
-    }
-
-    const option = document.createElement("option");
-
-    option.value = value;
-    option.textContent = value;
-
-    select.appendChild(option);
+    if (value) options.push(new Option(value, value));
   });
+  select.replaceChildren(...options);
 
-  const availableValues = Array.from(select.options).map(function (option) {
-    return option.value;
-  });
-
-  if (previous && availableValues.includes(previous)) {
+  if (previous && options.some((option) => option.value === previous)) {
     select.value = previous;
   }
 }
 
 function hasMetricValue(value) {
-  return !(
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    isNaN(Number(value))
-  );
+  return !(value === null || value === undefined || value === "" || isNaN(Number(value)));
 }
 
 function formatMetric(value) {
-  if (!hasMetricValue(value)) {
-    return "—";
-  }
-  return Number(value).toLocaleString("en-US");
+  return hasMetricValue(value) ? Number(value).toLocaleString("en-US") : "—";
 }
+
+const formatNumber = formatMetric;
 
 function formatCompactMetric(value) {
-  if (!hasMetricValue(value)) {
-    return "—";
-  }
-  return formatCompactNumber(value);
-}
-
-function formatNumber(value) {
-  if (!hasMetricValue(value)) {
-    return "—";
-  }
-  return Number(value).toLocaleString("en-US");
+  return hasMetricValue(value) ? formatCompactNumber(value) : "—";
 }
 
 function formatCompactNumber(value) {
-  if (!hasMetricValue(value)) {
-    return "—";
-  }
-
+  if (!hasMetricValue(value)) return "—";
   const number = Number(value);
-
-  if (Math.abs(number) >= 1000000) {
-    return (number / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
-  }
-
-  if (Math.abs(number) >= 1000) {
-    return (number / 1000).toFixed(1).replace(/\.0$/, "") + "K";
-  }
-
+  if (Math.abs(number) >= 1000000) return (number / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+  if (Math.abs(number) >= 1000) return (number / 1000).toFixed(1).replace(/\.0$/, "") + "K";
   return number.toLocaleString("en-US");
 }
 
 function formatPercent(value) {
-  if (!hasMetricValue(value)) {
-    return "—";
-  }
+  if (!hasMetricValue(value)) return "—";
   return Math.round(Number(value) * 10) / 10 + "%";
 }
 
@@ -1644,11 +1017,7 @@ function clampPercent(value) {
 function unique(values) {
   return [
     ...new Set(
-      values.filter(function (value) {
-        return (
-          value !== null && value !== undefined && String(value).trim() !== ""
-        );
-      }),
+      values.filter((value) => value !== null && value !== undefined && String(value).trim() !== ""),
     ),
   ];
 }
@@ -1660,36 +1029,25 @@ function getSelectValue(id, fallback) {
 
 function setText(id, value) {
   const element = document.getElementById(id);
-  if (element) {
-    element.textContent = value;
-  }
+  if (element) element.textContent = value;
 }
 
 function getTimeValue(value) {
-  if (!value) {
-    return 0;
-  }
+  if (!value) return 0;
   const time = new Date(value).getTime();
   return isNaN(time) ? 0 : time;
 }
 
+const chartDateFormatter = new Intl.DateTimeFormat("th-TH", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 function formatChartDate(value) {
-  if (!value) {
-    return "—";
-  }
-
   const date = new Date(value);
-
-  if (isNaN(date.getTime())) {
-    return "—";
-  }
-
-  return date.toLocaleString("th-TH", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return isNaN(date.getTime()) ? "—" : chartDateFormatter.format(date);
 }
 
 function escapeHtml(value) {
@@ -1702,55 +1060,14 @@ function escapeHtml(value) {
 }
 
 function createEmptyState(text) {
-  return `
-    <div style="padding:30px;border-radius:18px;background:#fffaf0;color:#8f7c74;text-align:center;font-size:9px;">
-      ${escapeHtml(text)}
-    </div>
-  `;
-}
-
-function setLoading(value) {
-  const element = document.getElementById("loading");
-  if (element) {
-    element.classList.toggle("active", Boolean(value));
-  }
+  return `<div class="empty">${escapeHtml(text)}</div>`;
 }
 
 function showToast(message) {
   const toast = document.getElementById("toast");
-
-  if (!toast) {
-    return;
-  }
-
+  if (!toast) return;
   toast.textContent = message;
   toast.classList.add("active");
-
-  if (toastTimer) {
-    clearTimeout(toastTimer);
-  }
-
-  toastTimer = setTimeout(function () {
-    toast.classList.remove("active");
-  }, 1800);
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("active"), 2000);
 }
-
-
-document.addEventListener("keydown", function (event) {
-  if (event.key !== "Escape") {
-    return;
-  }
-
-  const commentModal = document.getElementById("commentModal");
-
-  if (commentModal && commentModal.classList.contains("active")) {
-    closeCommentModal();
-    return;
-  }
-
-  const knowledgeModal = document.getElementById("knowledgeModal");
-
-  if (knowledgeModal && knowledgeModal.classList.contains("active")) {
-    closeKnowledge();
-  }
-});
