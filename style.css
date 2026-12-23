@@ -384,6 +384,7 @@ summary:focus-visible {
 
 .card-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -779,6 +780,7 @@ summary:focus-visible {
   font-size: 15px;
   line-height: 1.55;
   word-break: break-word;
+  white-space: pre-wrap; /* ขึ้นบรรทัดตามที่พิมพ์ในชีต */
 }
 
 .random-meta {
