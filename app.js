@@ -942,6 +942,12 @@ function buildTrendPoints(history, posts, key) {
   return points;
 }
 
+// ป้ายเวลา 4 จุด ห่างเท่ากันตั้งแต่ต้นจนจบ
+function setTimeTicks(axis) {
+  const span = axis.max - axis.min;
+  axis.ticks = span > 0 ? [0, 1, 2, 3].map((step) => ({ value: axis.min + (span * step) / 3 })) : [{ value: axis.min }];
+}
+
 function setTrendMetric(key) {
   trendMetric = key;
   if (dashboardData) renderTrend(dashboardData.history || []);
@@ -988,11 +994,10 @@ function renderTrend(history) {
     setText("trendChange", "");
   }
 
-  const labels = points.map((point) => formatChartDate(new Date(point.time).toISOString()));
   const datasets = [
     {
       label: metric ? metric.label : "",
-      data: points.map((point) => point.total),
+      data: points.map((point) => ({ x: point.time, y: point.total })),
       borderColor: metric ? metric.color : "#1f78cc",
       backgroundColor: metric ? metric.color : "#1f78cc",
       borderWidth: 2,
@@ -1003,7 +1008,6 @@ function renderTrend(history) {
   ];
 
   if (trendChart) {
-    trendChart.data.labels = labels;
     trendChart.data.datasets = datasets;
     trendChart.update("none");
     return;
@@ -1013,7 +1017,7 @@ function renderTrend(history) {
 
   trendChart = new Chart(canvas, {
     type: "line",
-    data: { labels: labels, datasets: datasets },
+    data: { datasets: datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -1030,15 +1034,19 @@ function renderTrend(history) {
           titleFont: font,
           bodyFont: font,
           callbacks: {
+            title: (items) => (items.length ? formatChartDate(items[0].parsed.x) : ""),
             label: (ctx) => ctx.dataset.label + ": " + formatNumber(ctx.parsed.y),
           },
         },
       },
       scales: {
         x: {
+          type: "linear", // เว้นระยะตามเวลาจริง
+          bounds: "data",
           border: { display: false },
           grid: { display: false },
-          ticks: { color: "#506579", font: font, maxTicksLimit: 4, autoSkipPadding: 12, maxRotation: 0 },
+          ticks: { color: "#506579", font: font, maxTicksLimit: 4, autoSkipPadding: 12, maxRotation: 0, callback: (value) => formatChartDate(value) },
+          afterBuildTicks: setTimeTicks,
         },
         y: {
           grace: "10%", // ไม่เริ่มจาก 0 จะได้เห็นการเปลี่ยนแปลง
