@@ -706,6 +706,7 @@ summary:focus-visible {
   color: var(--blue);
 }
 
+.badge-focus { background: var(--butter); color: var(--text); }
 .badge-high { background: var(--red-soft); color: var(--red); }
 .badge-medium { background: var(--orange-soft); color: var(--orange); }
 .badge-complete { background: var(--green-soft); color: var(--green); }

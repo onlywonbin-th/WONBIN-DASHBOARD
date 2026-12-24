@@ -17,6 +17,21 @@ let priorityFilter = "all";
 
 const HOME_POST_LIMIT = 5;
 const PAGE_SIZE = 10;
+
+// สื่อที่อยากให้ดันก่อน เทียบกับต้นชื่อบัญชี (ตัดจุด/ขีด และคำว่า korea ข้างหน้าออก)
+// เพิ่มหรือลบชื่อได้ที่นี่
+const FOCUS_ACCOUNTS = [
+  "riize",
+  "dispatch",
+  "elle",
+  "marieclaire",
+  "vogue",
+  "dazed",
+  "dip",
+  "cosmopolitan",
+  "harpersbazaar",
+  "esquire",
+];
 let postsLimit = PAGE_SIZE;
 let twitterLimit = PAGE_SIZE;
 
@@ -323,11 +338,13 @@ function getHomeFilteredPosts() {
 
 function renderHomePriority() {
   const posts = sortPostsByPriority(getHomeFilteredPosts());
-  renderCardList("homePriorityList", posts.slice(0, HOME_POST_LIMIT), "ยังไม่มีโพสต์");
+  // โชว์สื่อที่เน้นให้ครบทุกโพสต์ แม้จะเกินจำนวนปกติ
+  const limit = Math.max(HOME_POST_LIMIT, posts.filter(needsFocus).length);
+  renderCardList("homePriorityList", posts.slice(0, limit), "ยังไม่มีโพสต์");
   setText("homePostCount", posts.length);
 
   const button = document.getElementById("homeSeeAll");
-  button.hidden = posts.length <= HOME_POST_LIMIT;
+  button.hidden = posts.length <= limit;
   button.textContent = "ดูทั้งหมด (" + posts.length + ") →";
 }
 
@@ -430,6 +447,7 @@ function createPostCard(post) {
       <div class="post-head">
         <div class="post-title">${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span></div>
         <div class="post-meta">
+          ${needsFocus(post) ? '<span class="badge badge-focus">★ เน้น</span>' : ""}
           <span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>
           <span>❤︎ ${formatCompactMetric(post.likes)}</span>
         </div>
@@ -454,7 +472,7 @@ function createPostCard(post) {
     </div>
 
     <div class="btn-row">
-      <button type="button" class="btn btn-dark" data-comment-post>✎ สุ่มคอมเมนต์</button>
+      <button type="button" class="btn btn-dark" data-comment-post>✎ เมนต์</button>
       ${
         post.postUrl
           ? `<a class="btn btn-outline" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด IG ↗</a>`
@@ -488,7 +506,8 @@ function switchPriorityTab(platform) {
 }
 
 function getTwitterPosts() {
-  return dashboardData && Array.isArray(dashboardData.twitterPosts) ? dashboardData.twitterPosts : [];
+  const posts = dashboardData && Array.isArray(dashboardData.twitterPosts) ? dashboardData.twitterPosts : [];
+  return [...posts].sort((a, b) => Number(isFocusPost(b)) - Number(isFocusPost(a)));
 }
 
 function renderTwitterPosts() {
@@ -1202,9 +1221,24 @@ function normalizePriority(post) {
   return "high";
 }
 
+function isFocusPost(post) {
+  const account = String(post.brand || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/^korea/, "");
+  return FOCUS_ACCOUNTS.some((name) => account.startsWith(name));
+}
+
+// ใกล้เป้าแล้วไม่ต้องดันก่อน ให้ที่กับโพสต์อื่น
+function needsFocus(post) {
+  return isFocusPost(post) && normalizePriority(post) !== "complete";
+}
+
 function sortPostsByPriority(posts) {
   const order = { high: 0, medium: 1, complete: 2, unavailable: 3 };
   return [...posts].sort(function (a, b) {
+    const focusDiff = Number(needsFocus(b)) - Number(needsFocus(a));
+    if (focusDiff) return focusDiff;
     const diff = order[normalizePriority(a)] - order[normalizePriority(b)];
     if (diff) return diff;
     const aProgress = getPostProgress(a);
