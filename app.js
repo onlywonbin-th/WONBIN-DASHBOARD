@@ -19,7 +19,7 @@ const HOME_POST_LIMIT = 5;
 const PAGE_SIZE = 10;
 
 // สื่อที่อยากให้ดันก่อน เทียบกับต้นชื่อบัญชี (ตัดจุด/ขีด และคำว่า korea ข้างหน้าออก)
-// เพิ่มหรือลบชื่อได้ที่นี่
+// เรียงจากสำคัญสุด เพิ่ม ลบ หรือสลับชื่อได้ที่นี่
 const FOCUS_ACCOUNTS = [
   "riize",
   "dispatch",
@@ -468,7 +468,7 @@ function createPostCard(post) {
         </div>
       </div>
       <div class="progress" style="margin-top:8px"><div style="width:${progressValue}%"></div></div>
-      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : "ไม่มีเป้า"}</div>
+      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : target > 0 ? "รอข้อมูล" : "ไม่มีเป้า"}</div>
     </div>
 
     <div class="btn-row">
@@ -1221,12 +1221,21 @@ function normalizePriority(post) {
   return "high";
 }
 
-function isFocusPost(post) {
+// ลำดับใน FOCUS_ACCOUNTS (-1 = ไม่ได้อยู่ในรายชื่อ)
+function getFocusIndex(post) {
   const account = String(post.brand || "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "")
     .replace(/^korea/, "");
-  return FOCUS_ACCOUNTS.some((name) => account.startsWith(name));
+  return FOCUS_ACCOUNTS.findIndex((name) => account.startsWith(name));
+}
+
+function isFocusPost(post) {
+  return getFocusIndex(post) >= 0;
+}
+
+function getFocusRank(post) {
+  return needsFocus(post) ? getFocusIndex(post) : FOCUS_ACCOUNTS.length;
 }
 
 // ใกล้เป้าแล้วไม่ต้องดันก่อน ให้ที่กับโพสต์อื่น
@@ -1237,7 +1246,7 @@ function needsFocus(post) {
 function sortPostsByPriority(posts) {
   const order = { high: 0, medium: 1, complete: 2, unavailable: 3 };
   return [...posts].sort(function (a, b) {
-    const focusDiff = Number(needsFocus(b)) - Number(needsFocus(a));
+    const focusDiff = getFocusRank(a) - getFocusRank(b);
     if (focusDiff) return focusDiff;
     const diff = order[normalizePriority(a)] - order[normalizePriority(b)];
     if (diff) return diff;
