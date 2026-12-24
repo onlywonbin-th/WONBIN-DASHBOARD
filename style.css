@@ -1012,25 +1012,30 @@ summary:focus-visible {
   font-size: 14px;
 }
 
-.chart-legend {
+.chart-header {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 6px;
-  font-size: 11px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-header .chips {
+  flex: none;
+  max-width: 100%;
+}
+
+.trend-summary {
+  white-space: nowrap;
+  margin: 2px 0 0;
+  font-size: 12px;
   color: var(--muted);
 }
 
-.chart-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.chart-legend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+.trend-summary b {
+  margin-right: 2px;
+  font-size: 20px;
+  color: var(--text);
 }
 
 .chart-wrapper {

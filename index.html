@@ -181,17 +181,14 @@
 
         <article class="card chart-card">
           <div class="chart-header">
-            <strong>Engagement ตามเวลา</strong>
-            <div class="chart-legend">
-              <span><i style="background:#f2668b"></i>Likes</span>
-              <span><i style="background:#1f78cc"></i>Comments</span>
-              <span><i style="background:#17a58f"></i>Views</span>
-              <span><i style="background:#8b5cf6"></i>Shares</span>
-              <span><i style="background:#eaa300"></i>Reposts</span>
+            <div>
+              <strong>ยอดรวมทุกโพสต์</strong>
+              <p class="trend-summary"><b id="trendTotal">—</b> <span id="trendChange"></span></p>
             </div>
+            <div id="trendMetrics" class="chips" role="group" aria-label="เลือกตัวเลข"></div>
           </div>
           <div class="chart-wrapper">
-            <canvas id="trendChart" aria-label="กราฟ Engagement"></canvas>
+            <canvas id="trendChart" role="img" aria-label="กราฟยอดรวมทุกโพสต์ตามเวลา"></canvas>
             <div id="chartLoading" class="chart-loading">กำลังโหลด…</div>
           </div>
         </article>

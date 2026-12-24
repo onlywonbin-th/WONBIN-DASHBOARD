@@ -897,52 +897,110 @@ function renderTrendIfNeeded() {
   );
 }
 
+const TREND_METRICS = [
+  { key: "comments", label: "คอมเมนต์", color: "#1f78cc" },
+  { key: "likes", label: "ไลก์", color: "#f2668b" },
+  { key: "views", label: "วิว", color: "#17a58f" },
+  { key: "shares", label: "แชร์", color: "#8b5cf6" },
+  { key: "saves", label: "รีโพสต์", color: "#eaa300" },
+];
+const TREND_ROUND_GAP = 2 * 60 * 1000; // บันทึกห่างกันไม่เกิน 2 นาที = รอบเดียวกัน
+const TREND_MIN_COVERAGE = 0.8; // เริ่มกราฟเมื่อมีข้อมูลอย่างน้อย 80% ของโพสต์
+let trendMetric = "comments";
+
+// ยอดรวมของทุกโพสต์ในแต่ละรอบที่บันทึก
+// - โพสต์ที่รอบนั้นไม่มีข้อมูล ใช้ค่าล่าสุดก่อนหน้า
+// - โพสต์ที่เพิ่มเข้ามาทีหลัง ใช้ค่าแรกที่บันทึกแทนช่วงก่อนหน้า ยอดรวมจะได้ไม่กระโดด
+function buildTrendPoints(history, posts, key) {
+  const postIds = new Set(posts.map((post) => String(post.postId)));
+  const rows = (history || [])
+    .filter((row) => postIds.has(String(row.postId)) && hasMetricValue(row[key]))
+    .map((row) => ({ id: String(row.postId), time: getTimeValue(row.recordedAt), value: Number(row[key]) }))
+    .filter((row) => row.time)
+    .sort((a, b) => a.time - b.time);
+  if (!rows.length) return [];
+
+  const latest = new Map();
+  rows.forEach(function (row) {
+    if (!latest.has(row.id)) latest.set(row.id, row.value);
+  });
+  const needed = Math.ceil(latest.size * TREND_MIN_COVERAGE);
+  let total = 0;
+  latest.forEach((value) => (total += value));
+
+  const seen = new Set();
+  const points = [];
+  rows.forEach(function (row, index) {
+    total += row.value - latest.get(row.id);
+    latest.set(row.id, row.value);
+    seen.add(row.id);
+
+    const next = rows[index + 1];
+    const roundEnded = !next || next.time - row.time > TREND_ROUND_GAP;
+    if (roundEnded && seen.size >= needed) points.push({ time: row.time, total: total });
+  });
+  return points;
+}
+
+function setTrendMetric(key) {
+  trendMetric = key;
+  if (dashboardData) renderTrend(dashboardData.history || []);
+}
+
+function renderTrendChips(metrics) {
+  const container = document.getElementById("trendMetrics");
+  container.innerHTML = metrics
+    .map(function (metric) {
+      const active = metric.key === trendMetric;
+      return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" onclick="setTrendMetric('${metric.key}')">${metric.label}</button>`;
+    })
+    .join("");
+}
+
 function renderTrend(history) {
   const canvas = document.getElementById("trendChart");
   if (!canvas || !window.Chart) return;
 
-  const grouped = new Map();
-  const metrics = ["likes", "comments", "views", "shares", "saves"];
+  const posts = getPosts();
+  // แสดงเฉพาะตัวเลขที่มีข้อมูลจริง
+  const available = TREND_METRICS.filter((metric) => (history || []).some((row) => hasMetricValue(row[metric.key])));
+  const metric = available.find((item) => item.key === trendMetric) || available[0];
+  if (metric) trendMetric = metric.key;
+  renderTrendChips(available);
 
-  (history || []).forEach(function (row) {
-    const time = getTimeValue(row.recordedAt);
-    if (!time) return;
+  const points = metric ? buildTrendPoints(history, posts, metric.key) : [];
+  const emptyEl = document.getElementById("chartLoading");
+  emptyEl.hidden = points.length > 0;
+  if (!points.length) emptyEl.textContent = "ยังไม่มีข้อมูล";
+  canvas.style.visibility = points.length ? "visible" : "hidden";
 
-    let point = grouped.get(time);
-    if (!point) {
-      point = { time: time, label: formatChartDate(row.recordedAt) };
-      grouped.set(time, point);
-    }
-    metrics.forEach(function (key) {
-      if (hasMetricValue(row[key])) {
-        point[key] = (point[key] || 0) + Number(row[key]);
-      }
-    });
-  });
+  if (points.length) {
+    const first = points[0];
+    const last = points[points.length - 1];
+    const change = last.total - first.total;
+    setText("trendTotal", formatNumber(last.total));
+    setText(
+      "trendChange",
+      (change >= 0 ? "+" : "−") + formatNumber(Math.abs(change)) + " ตั้งแต่ " + formatChartDate(new Date(first.time).toISOString()),
+    );
+  } else {
+    setText("trendTotal", "—");
+    setText("trendChange", "");
+  }
 
-  const points = Array.from(grouped.values()).sort((a, b) => a.time - b.time);
-  const series = [
-    ["Likes", "likes", "#f2668b"],
-    ["Comments", "comments", "#1f78cc"],
-    ["Views", "views", "#17a58f"],
-    ["Shares", "shares", "#8b5cf6"],
-    ["Reposts", "saves", "#eaa300"],
-  ];
-
-  const labels = points.map((point) => point.label);
-  const datasets = series.map(function (item) {
-    return {
-      label: item[0],
-      data: points.map((point) => (point[item[1]] === undefined ? null : point[item[1]])),
-      borderColor: item[2],
-      backgroundColor: item[2],
+  const labels = points.map((point) => formatChartDate(new Date(point.time).toISOString()));
+  const datasets = [
+    {
+      label: metric ? metric.label : "",
+      data: points.map((point) => point.total),
+      borderColor: metric ? metric.color : "#1f78cc",
+      backgroundColor: metric ? metric.color : "#1f78cc",
       borderWidth: 2,
-      pointRadius: points.length > 40 ? 0 : 2,
-      pointHoverRadius: 4,
-      tension: 0.35,
-      spanGaps: false,
-    };
-  });
+      pointRadius: points.length > 40 ? 0 : 3,
+      pointHoverRadius: 5,
+      tension: 0,
+    },
+  ];
 
   if (trendChart) {
     trendChart.data.labels = labels;
@@ -972,7 +1030,7 @@ function renderTrend(history) {
           titleFont: font,
           bodyFont: font,
           callbacks: {
-            label: (ctx) => ctx.dataset.label + ": " + formatCompactNumber(ctx.parsed.y),
+            label: (ctx) => ctx.dataset.label + ": " + formatNumber(ctx.parsed.y),
           },
         },
       },
@@ -983,10 +1041,10 @@ function renderTrend(history) {
           ticks: { color: "#506579", font: font, maxTicksLimit: 4, autoSkipPadding: 12, maxRotation: 0 },
         },
         y: {
-          beginAtZero: true,
+          grace: "10%", // ไม่เริ่มจาก 0 จะได้เห็นการเปลี่ยนแปลง
           border: { display: false },
           grid: { color: "rgba(114,81,69,.08)" },
-          ticks: { color: "#506579", font: font, callback: (value) => formatCompactNumber(value) },
+          ticks: { color: "#506579", font: font, precision: 0, maxTicksLimit: 6, callback: (value) => formatNumber(value) },
         },
       },
     },
