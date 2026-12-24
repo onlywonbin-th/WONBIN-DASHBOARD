@@ -4,7 +4,7 @@
     <base target="_top" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#a6e22e" />
+    <meta name="theme-color" content="#4ba3ec" />
     <meta name="description" content="WONBIN × CHANEL Campaign Tracker — ติดตามโพสต์ สุ่มคอมเมนต์ และดูผล Engagement" />
     <title>WONBIN × CHANEL Campaign Tracker</title>
 
@@ -17,7 +17,7 @@
     <!-- โหลดฟอนต์แบบไม่บล็อกการแสดงผล -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;600;700&family=Itim&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;600;700&display=swap"
       media="print"
       onload="this.media='all'"
     />
@@ -29,9 +29,6 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><path d="M5 5l6 6h10l6-6v14c0 6-5 10-11 10S5 25 5 19z" fill="#fff" /><circle cx="12" cy="18" r="2.2" fill="#ff3fd2" /><circle cx="20" cy="18" r="2.2" fill="#ff3fd2" /><path d="M14.5 22.5h3l-1.5 1.5z" fill="#ff3fd2" /></svg>
-          </span>
           <div>
             <h1 id="campaignTitle">WONBIN × CHANEL</h1>
             <span class="brand-sub">CAMPAIGN TRACKER</span>
@@ -79,29 +76,26 @@
       <section id="tab-home" class="tab-page active" data-tab-page="home">
         <div class="summary-card">
           <div class="summary-count">
-            <span>โพสต์ที่ติดตาม</span>
+            <span>ติดตามอยู่</span>
             <strong id="homePostCount">–</strong>
           </div>
           <label class="select-wrap">
-            <span class="sr-only">เลือกแคมเปญ</span>
+            <span class="sr-only">เลือกบัญชี</span>
             <select id="homeCampaignFilter" onchange="renderHomePriority()">
-              <option value="ALL">ทุกแคมเปญ</option>
+              <option value="ALL">ทุกบัญชี</option>
             </select>
           </label>
         </div>
 
         <section class="section">
           <div class="section-head">
-            <div>
-              <span class="eyebrow red">PRIORITY NOW</span>
-              <h2>โพสต์ที่ควรดันต่อ</h2>
-            </div>
-            <button class="link-btn" type="button" onclick="switchTab('learn')">คู่มือ Metric →</button>
+            <h2>ดันก่อน</h2>
+            <button class="link-btn embed-toggle" type="button" onclick="toggleEmbeds()">ซ่อนโพสต์</button>
           </div>
 
           <div class="segmented" role="tablist">
             <button id="priorityTabInstagram" class="segment active" type="button" role="tab" onclick="switchPriorityTab('instagram')">Instagram</button>
-            <button id="priorityTabTwitter" class="segment" type="button" role="tab" onclick="switchPriorityTab('twitter')">𝕏 / Twitter</button>
+            <button id="priorityTabTwitter" class="segment" type="button" role="tab" onclick="switchPriorityTab('twitter')">𝕏</button>
           </div>
 
           <div id="priorityInstagramPanel" class="priority-panel active">
@@ -109,31 +103,31 @@
               <div class="skeleton-card"></div>
               <div class="skeleton-card"></div>
             </div>
+            <button id="homeSeeAll" class="btn btn-outline more-btn" type="button" onclick="openAllPosts()" hidden></button>
           </div>
 
           <div id="priorityTwitterPanel" class="priority-panel">
             <div class="random-box">
               <div class="random-head">
                 <div>
-                  <span class="eyebrow">COMMENT SUPPORT</span>
-                  <h3>สุ่มคอมเมนต์สำหรับ 𝕏</h3>
+                  <h3>คอมเมนต์ 𝕏</h3>
                 </div>
               </div>
-              <div id="twitterRandomComment" class="random-text">กด “สุ่ม” เพื่อเริ่ม</div>
+              <div id="twitterRandomComment" class="random-text">กด “สุ่มใหม่”</div>
               <div class="btn-row">
                 <button class="btn btn-outline" type="button" onclick="randomTwitterComment()">✦ สุ่มใหม่</button>
                 <button class="btn btn-dark" type="button" onclick="copyTwitterComment()">คัดลอก</button>
               </div>
             </div>
             <div id="twitterPostList" class="card-list"></div>
+            <button id="twitterMore" class="btn btn-outline more-btn" type="button" onclick="showMoreTwitterPosts()" hidden></button>
           </div>
         </section>
 
         <details class="tips-card">
-          <summary>ข้อแนะนำในการคอมเมนต์</summary>
+          <summary>คอมเมนต์ยังไงดี</summary>
           <p>
-            คอมเมนต์ได้ทั้งภาษาไทยและอังกฤษ เน้นสร้าง <strong>บทสนทนาที่เกี่ยวข้องจริง</strong>
-            และพูดถึง <strong>Wonbin + CHANEL / Fashion Week</strong> ไม่ Spam
+            ไทยหรืออังกฤษก็ได้ พูดถึง <strong>Wonbin + CHANEL / Fashion Week</strong> แบบเป็นธรรมชาติ ไม่ spam
           </p>
           <ul>
             <li>Wonbin กับ CHANEL เข้ากันมาก ลุคนี้ดีสุด ๆ</li>
@@ -147,9 +141,7 @@
       <!-- ================= POSTS ================= -->
       <section id="tab-posts" class="tab-page" data-tab-page="posts">
         <div class="page-title">
-          <span class="eyebrow">CONTENT TRACKER</span>
           <h2>โพสต์ทั้งหมด</h2>
-          <p>ดูความคืบหน้า เปิด Instagram และสุ่มคอมเมนต์ได้จากที่นี่</p>
         </div>
 
         <div class="chips" role="group" aria-label="กรองตามสถานะ">
@@ -161,68 +153,66 @@
 
         <div class="select-row">
           <label class="select-wrap">
-            <span class="sr-only">แบรนด์</span>
-            <select id="brandFilter" onchange="renderPostsPage()"><option value="ALL">ทุกแบรนด์</option></select>
+            <span class="sr-only">บัญชี</span>
+            <select id="brandFilter" onchange="resetPostsPage()"><option value="ALL">ทุกบัญชี</option></select>
           </label>
           <label class="select-wrap">
             <span class="sr-only">ประเภทคอนเทนต์</span>
-            <select id="contentFilter" onchange="renderPostsPage()"><option value="ALL">ทุกประเภท</option></select>
+            <select id="contentFilter" onchange="resetPostsPage()"><option value="ALL">ทุกประเภท</option></select>
           </label>
         </div>
 
         <div class="stat-row">
           <div><strong id="postCount">–</strong><span>โพสต์</span></div>
-          <div><strong id="postTotalLeft">–</strong><span>คอมเมนต์ที่ขาด</span></div>
-          <div><strong id="postAverageProgress">–</strong><span>เฉลี่ย</span></div>
+          <div><strong id="postTotalLeft">–</strong><span>ขาดคอมเมนต์</span></div>
+          <div><strong id="postAverageProgress">–</strong><span>ถึงเป้าเฉลี่ย</span></div>
         </div>
 
+        <div class="embed-bar"><button class="link-btn embed-toggle" type="button" onclick="toggleEmbeds()">ซ่อนโพสต์</button></div>
         <div id="postsGrid" class="card-list"></div>
+        <button id="postsMore" class="btn btn-outline more-btn" type="button" onclick="showMorePosts()" hidden></button>
       </section>
 
       <!-- ================= INSIGHTS ================= -->
       <section id="tab-insights" class="tab-page" data-tab-page="insights">
         <div class="page-title">
-          <span class="eyebrow green">PERFORMANCE</span>
           <h2>Insights</h2>
-          <p>แนวโน้ม Engagement และผลล่าสุดของแต่ละโพสต์</p>
         </div>
 
         <article class="card chart-card">
           <div class="chart-header">
             <strong>Engagement ตามเวลา</strong>
             <div class="chart-legend">
-              <span><i style="background:#ff3fd2"></i>Likes</span>
-              <span><i style="background:#5f8f0a"></i>Comments</span>
-              <span><i style="background:#14a3b8"></i>Views</span>
+              <span><i style="background:#f2668b"></i>Likes</span>
+              <span><i style="background:#1f78cc"></i>Comments</span>
+              <span><i style="background:#17a58f"></i>Views</span>
               <span><i style="background:#8b5cf6"></i>Shares</span>
-              <span><i style="background:#f59e0b"></i>Reposts</span>
+              <span><i style="background:#eaa300"></i>Reposts</span>
             </div>
           </div>
           <div class="chart-wrapper">
             <canvas id="trendChart" aria-label="กราฟ Engagement"></canvas>
-            <div id="chartLoading" class="chart-loading">กำลังโหลดกราฟ…</div>
+            <div id="chartLoading" class="chart-loading">กำลังโหลด…</div>
           </div>
         </article>
 
         <section class="section">
           <div class="section-head">
             <div>
-              <span class="eyebrow blue">CONTENT</span>
               <h2>ผลล่าสุด</h2>
             </div>
           </div>
           <div id="insightPosts" class="card-list"></div>
         </section>
 
-        <p class="note"><b>—</b> = ไม่มีข้อมูลจากแหล่งข้อมูล (ไม่ได้แปลว่าเป็น 0)</p>
+        <p class="note"><b>—</b> = ไม่มีข้อมูล (ไม่ใช่ 0)</p>
       </section>
 
       <!-- ================= LEARN ================= -->
       <section id="tab-learn" class="tab-page" data-tab-page="learn">
         <div class="page-title">
-          <span class="eyebrow orange">KNOWLEDGE CORNER</span>
           <h2>คู่มือ Metric</h2>
-          <p>ศัพท์ที่ใช้ในแคมเปญแบบสั้น อ่านง่าย — แตะการ์ดเพื่ออ่านต่อ</p>
+          <p>แตะการ์ดเพื่ออ่าน</p>
         </div>
 
         <div class="learn-grid">
@@ -243,19 +233,18 @@
         <section class="section">
           <div class="section-head">
             <div>
-              <span class="eyebrow pink">QUICK GUIDE</span>
-              <h2>จำง่าย ๆ</h2>
+              <h2>ศัพท์สั้น ๆ</h2>
             </div>
           </div>
           <div class="glossary">
-            <div><b>♡ Engagement</b><p>การมีส่วนร่วม เช่น Likes, Comments, Shares, Reposts</p></div>
-            <div><b>◉ Views</b><p>จำนวนครั้งที่คอนเทนต์ถูกดู (ไม่ใช่ Reach)</p></div>
-            <div><b>◎ Reach</b><p>จำนวนบัญชีแบบไม่ซ้ำที่เห็นคอนเทนต์</p></div>
-            <div><b>✓ Target Completion</b><p>Actual ÷ Target × 100 ดูว่าใกล้เป้าแค่ไหน</p></div>
+            <div><b>♡ Engagement</b><p>ไลก์ คอมเมนต์ แชร์ รีโพสต์</p></div>
+            <div><b>◉ Views</b><p>จำนวนครั้งที่ถูกดู</p></div>
+            <div><b>◎ Reach</b><p>จำนวนบัญชีที่เห็น (ไม่นับซ้ำ)</p></div>
+            <div><b>✓ Target Completion</b><p>ทำได้กี่ % ของเป้า</p></div>
             <div>
               <b>ꕤ Sources</b>
               <p>EMV — Lefty, Launchmetrics · MIV® — Launchmetrics · SOV — Brandwatch, Sproutsocial, Makeinfluence · AIV — Launchmetrics, Vogue Business</p>
-              <p class="muted">นิยามและวิธีคำนวณอาจต่างกันตามผู้ให้บริการ · Special thanks 𝕏 — k'@maenoobi</p>
+              <p class="muted">วิธีคำนวณต่างกันตามผู้ให้บริการ · Special thanks 𝕏 — k'@maenoobi</p>
             </div>
           </div>
         </section>
@@ -288,7 +277,6 @@
         <div class="sheet-handle"></div>
         <div class="sheet-header">
           <div>
-            <span class="eyebrow">COMMENT ASSISTANT</span>
             <h2 id="commentModalTitle">สุ่มคอมเมนต์</h2>
             <small id="commentModalPost" class="muted">—</small>
           </div>
@@ -296,7 +284,7 @@
         </div>
 
         <div class="random-box">
-          <div class="random-meta"><span>คอมเมนต์แนะนำ</span><span id="commentAvailability">—</span></div>
+          <div class="random-meta"><span>ลองอันนี้</span><span id="commentAvailability">—</span></div>
           <div id="randomCommentText" class="random-text">—</div>
         </div>
 
@@ -304,10 +292,10 @@
           <button class="btn btn-outline" type="button" onclick="randomizeComment()">✦ สุ่มใหม่</button>
           <button class="btn btn-dark" type="button" onclick="copyCurrentComment()">คัดลอก</button>
         </div>
-        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button">คัดลอก + เปิดโพสต์ IG ↗</button>
+        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button">คัดลอก + เปิด IG ↗</button>
 
         <div class="field field-top">
-          <span class="field-label">หัวข้อ <small class="muted">(เลื่อนซ้าย-ขวา)</small></span>
+          <span class="field-label">หัวข้อ</span>
           <div id="commentCategoryChips" class="chips"></div>
         </div>
 
@@ -327,14 +315,13 @@
         <div class="sheet-handle"></div>
         <div class="sheet-header">
           <div>
-            <span id="knowledgeBadge" class="eyebrow">METRIC GUIDE</span>
             <h2 id="knowledgeTitle">—</h2>
             <small id="knowledgeSubtitle" class="muted">—</small>
           </div>
           <button class="close-btn" type="button" onclick="closeKnowledge()" aria-label="ปิด">×</button>
         </div>
         <div id="knowledgeBody" class="knowledge-body"></div>
-        <button class="btn btn-dark btn-block" type="button" onclick="closeKnowledge()">เข้าใจแล้ว</button>
+        <button class="btn btn-dark btn-block" type="button" onclick="closeKnowledge()">ปิด</button>
       </div>
     </div>
 

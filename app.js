@@ -15,6 +15,11 @@ let isFetching = false;
 let currentTab = "home";
 let priorityFilter = "all";
 
+const HOME_POST_LIMIT = 5;
+const PAGE_SIZE = 10;
+let postsLimit = PAGE_SIZE;
+let twitterLimit = PAGE_SIZE;
+
 let currentCommentCategory = "";
 let currentRandomComment = "";
 let currentCommentPost = null;
@@ -31,6 +36,9 @@ let toastTimer = null;
    Boot — แสดงข้อมูลจากแคชทันที แล้วค่อยดึงข้อมูลใหม่เบื้องหลัง
    ========================================================= */
 document.addEventListener("DOMContentLoaded", function () {
+  initEmbeds();
+  renderTitleBeads("WONBIN × CHANEL");
+
   const cached = readCache();
 
   if (cached) {
@@ -103,18 +111,18 @@ async function loadDashboard(options) {
     writeCache(raw);
     applyData(raw, lastFetchAt);
     setSyncState("ok", "ล่าสุดแล้ว");
-    if (manual) showToast("อัปเดตข้อมูลแล้ว ✓");
+    if (manual) showToast("อัปเดตแล้ว ✓");
   } catch (error) {
     console.error("Dashboard error:", error);
     const message = error && error.name === "AbortError" ? "เซิร์ฟเวอร์ตอบช้า" : "โหลดไม่สำเร็จ";
 
     if (dashboardData) {
-      setSyncState("error", message + " · แสดงข้อมูลเดิม");
+      setSyncState("error", message + " · ข้อมูลเดิม");
     } else {
       setSyncState("error", message);
       showLoadError();
     }
-    if (manual) showToast(message + " ลองใหม่อีกครั้ง");
+    if (manual) showToast(message + " ลองใหม่นะ");
   } finally {
     isFetching = false;
     setupAutoRefresh();
@@ -170,10 +178,13 @@ function setSyncState(state, text) {
 
 function showLoadError() {
   const html =
-    '<div class="empty">โหลดข้อมูลไม่สำเร็จ<br><button class="btn btn-dark" style="margin-top:12px" type="button" onclick="manualRefresh()">ลองใหม่</button></div>';
+    '<div class="empty">โหลดไม่สำเร็จ<br><button class="btn btn-dark" style="margin-top:12px" type="button" onclick="manualRefresh()">ลองใหม่</button></div>';
   ["homePriorityList", "postsGrid", "insightPosts"].forEach(function (id) {
     const element = document.getElementById(id);
-    if (element) element.innerHTML = html;
+    if (element) {
+      element.innerHTML = html;
+      delete element.dataset.listKey;
+    }
   });
 }
 
@@ -183,7 +194,7 @@ function showLoadError() {
 function renderDashboard() {
   const data = dashboardData || {};
 
-  setText("campaignTitle", data.campaign || "WONBIN × CHANEL");
+  renderTitleBeads(data.campaign || "WONBIN × CHANEL");
   setText("lastUpdated", data.updatedAt || "—");
 
   setupPostFilters();
@@ -196,6 +207,29 @@ function renderDashboard() {
   if (currentTab === "insights") {
     renderTrendIfNeeded();
   }
+}
+
+// ชื่อแคมเปญเป็นลูกปัดทีละตัวอักษร (โปรแกรมอ่านหน้าจอยังอ่านเป็นชื่อเต็ม)
+function renderTitleBeads(title) {
+  const heading = document.getElementById("campaignTitle");
+  const text = String(title).trim();
+  if (heading.getAttribute("aria-label") === text) return;
+
+  heading.setAttribute("aria-label", text);
+  heading.replaceChildren(
+    ...text.split(/\s+/).map(function (word) {
+      const group = document.createElement("span");
+      group.className = "bead-word";
+      group.setAttribute("aria-hidden", "true");
+      Array.from(word).forEach(function (letter) {
+        const bead = document.createElement("span");
+        bead.className = "bead";
+        bead.textContent = letter;
+        group.appendChild(bead);
+      });
+      return group;
+    }),
+  );
 }
 
 function switchTab(tab, scrollTop) {
@@ -223,12 +257,12 @@ function switchTab(tab, scrollTop) {
 
 function setupPostFilters() {
   const posts = getPosts();
-  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), "ทุกแบรนด์");
+  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), "ทุกบัญชี");
   fillSelect("contentFilter", unique(posts.map((post) => post.contentType)), "ทุกประเภท");
 }
 
 function setupHomeCampaignFilter() {
-  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), "ทุกแคมเปญ");
+  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), "ทุกบัญชี");
 }
 
 function setPriorityFilter(value) {
@@ -236,7 +270,38 @@ function setPriorityFilter(value) {
   document.querySelectorAll("[data-priority]").forEach(function (button) {
     button.classList.toggle("active", button.dataset.priority === value);
   });
+  resetPostsPage();
+}
+
+// เปลี่ยนตัวกรองแล้วเริ่มนับใหม่จาก 10 โพสต์แรก
+function resetPostsPage() {
+  postsLimit = PAGE_SIZE;
   renderPostsPage();
+}
+
+function showMorePosts() {
+  postsLimit += PAGE_SIZE;
+  renderPostsPage();
+}
+
+function showMoreTwitterPosts() {
+  twitterLimit += PAGE_SIZE;
+  renderTwitterPosts();
+}
+
+function updateMoreButton(id, total, limit) {
+  const button = document.getElementById(id);
+  const left = total - limit;
+  button.hidden = left <= 0;
+  button.textContent = "ดูเพิ่ม (เหลือ " + left + ")";
+}
+
+// ไปหน้าโพสต์ โดยใช้บัญชีที่เลือกไว้ในหน้าแรกต่อ
+function openAllPosts() {
+  document.getElementById("brandFilter").value = getSelectValue("homeCampaignFilter", "ALL");
+  document.getElementById("contentFilter").value = "ALL";
+  setPriorityFilter("all");
+  switchTab("posts");
 }
 
 function getFilteredPosts() {
@@ -258,13 +323,18 @@ function getHomeFilteredPosts() {
 
 function renderHomePriority() {
   const posts = sortPostsByPriority(getHomeFilteredPosts());
-  renderCardList("homePriorityList", posts, "ยังไม่มีโพสต์ที่กำลังติดตาม");
+  renderCardList("homePriorityList", posts.slice(0, HOME_POST_LIMIT), "ยังไม่มีโพสต์");
   setText("homePostCount", posts.length);
+
+  const button = document.getElementById("homeSeeAll");
+  button.hidden = posts.length <= HOME_POST_LIMIT;
+  button.textContent = "ดูทั้งหมด (" + posts.length + ") →";
 }
 
 function renderPostsPage() {
   const posts = sortPostsByPriority(getFilteredPosts());
-  renderCardList("postsGrid", posts, "ไม่พบโพสต์ที่ตรงกับตัวกรอง");
+  renderCardList("postsGrid", posts.slice(0, postsLimit), "ไม่พบโพสต์");
+  updateMoreButton("postsMore", posts.length, postsLimit);
   updatePostSummary(posts);
 }
 
@@ -272,16 +342,42 @@ function renderCardList(id, posts, emptyText) {
   const container = document.getElementById(id);
   if (!container) return;
 
+  renderEmbedCards(container, posts, createPostCard, emptyText);
+}
+
+// ถ้าโพสต์เดิมยังเรียงเหมือนเดิม จะเปลี่ยนเฉพาะตัวเลขแล้วต่อโพสต์ใหม่ไว้ท้าย
+// ไม่สร้าง embed เดิมใหม่ (iframe จะได้ไม่โหลดซ้ำ)
+function renderEmbedCards(container, posts, createCard, emptyText) {
   if (!posts.length) {
     container.innerHTML = createEmptyState(emptyText);
+    delete container.dataset.listKey;
     return;
   }
 
-  const fragment = document.createDocumentFragment();
-  posts.forEach(function (post) {
-    fragment.appendChild(createPostCard(post));
+  const cards = posts.map(createCard);
+  const keys = posts.map((post) => post.postId + "|" + post.postUrl);
+  const oldKeys = JSON.parse(container.dataset.listKey || "[]");
+  const canKeep =
+    oldKeys.length > 0 &&
+    oldKeys.length <= keys.length &&
+    oldKeys.every((key, index) => key === keys[index]);
+  const kept = canKeep ? oldKeys.length : 0;
+
+  cards.slice(0, kept).forEach(function (card, index) {
+    const current = container.children[index];
+    current.className = card.className;
+    current.querySelector(".card-body").replaceWith(card.querySelector(".card-body"));
   });
-  container.replaceChildren(fragment);
+
+  const added = cards.slice(kept);
+  if (kept) container.append(...added);
+  else container.replaceChildren(...added);
+
+  container.dataset.listKey = JSON.stringify(keys);
+  added.forEach(function (card) {
+    const embed = card.querySelector(".embed");
+    if (embed) embedObserver.observe(embed);
+  });
 }
 
 function updatePostSummary(posts) {
@@ -317,14 +413,20 @@ function createPostCard(post) {
   const brand = post.brand || "Campaign";
   const imageUrl = post.imageUrl || post.thumbnailUrl || post.thumbnail || post.image || "";
 
-  const thumb = imageUrl
-    ? `<img src="${escapeHtml(imageUrl)}" alt="" width="60" height="60" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
-    : "📷";
+  const embed = createEmbedHtml(post.postUrl);
 
-  card.className = "post-card priority-" + priority;
+  // มี embed แล้วไม่ต้องใช้รูปในชีต ถ้าไม่มีรูปก็ไม่ต้องโชว์กรอบว่าง
+  const thumb = imageUrl
+    ? `<div class="post-thumb"><img src="${escapeHtml(imageUrl)}" alt="" width="60" height="60" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>`
+    : embed
+      ? ""
+      : `<div class="post-thumb">📷</div>`;
+
+  card.className = "post-card priority-" + priority + (embed ? " has-embed" : "");
   card.innerHTML = `
+    <div class="card-body">
     <div class="post-top">
-      <div class="post-thumb">${thumb}</div>
+      ${thumb}
       <div class="post-head">
         <div class="post-title">${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span></div>
         <div class="post-meta">
@@ -348,7 +450,7 @@ function createPostCard(post) {
         </div>
       </div>
       <div class="progress" style="margin-top:8px"><div style="width:${progressValue}%"></div></div>
-      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : "ไม่มีข้อมูลเป้าหมาย"}</div>
+      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : "ไม่มีเป้า"}</div>
     </div>
 
     <div class="btn-row">
@@ -359,6 +461,8 @@ function createPostCard(post) {
           : `<button type="button" class="btn btn-outline" disabled>ไม่มีลิงก์</button>`
       }
     </div>
+    </div>
+    ${embed}
   `;
 
   card.querySelector("[data-comment-post]").addEventListener("click", function () {
@@ -392,28 +496,148 @@ function renderTwitterPosts() {
   if (!container) return;
 
   const posts = getTwitterPosts();
-  if (!posts.length) {
-    container.innerHTML = createEmptyState("ยังไม่มีโพสต์ 𝕏 ในตอนนี้");
-    return;
-  }
+  renderEmbedCards(container, posts.slice(0, twitterLimit), createTwitterCard, "ยังไม่มีโพสต์ 𝕏");
+  updateMoreButton("twitterMore", posts.length, twitterLimit);
+}
 
-  container.innerHTML = posts
-    .map(function (post) {
-      const title = post.title || post.postId || "Twitter / X Post";
-      const link = post.postUrl
-        ? `<a class="btn btn-dark" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด ↗</a>`
-        : "";
-      return `
-        <article class="x-card">
-          <div class="x-icon">𝕏</div>
-          <div class="x-info">
-            <strong>${escapeHtml(title)}</strong>
-            <small>${escapeHtml(post.postId || "")}</small>
-          </div>
-          ${link}
-        </article>`;
-    })
-    .join("");
+function createTwitterCard(post) {
+  const card = document.createElement("article");
+  const title = post.title || post.brand || post.postId || "Twitter / X Post";
+  const meta = [post.title ? post.brand : "", post.postId].filter(Boolean).join(" · ");
+  const link = post.postUrl
+    ? `<a class="btn btn-dark" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด ↗</a>`
+    : "";
+
+  card.className = "x-card";
+  card.innerHTML = `
+    <div class="card-body">
+      <div class="x-icon">𝕏</div>
+      <div class="x-info">
+        <strong>${escapeHtml(title)}</strong>
+        <small>${escapeHtml(meta)}</small>
+      </div>
+      ${link}
+    </div>
+    ${createEmbedHtml(post.postUrl)}
+  `;
+  return card;
+}
+
+/* =========================================================
+   Embed — แสดงโพสต์จริงจาก postUrl
+   โหลดเฉพาะโพสต์ที่เลื่อนมาใกล้จอ และเก็บไว้พร้อมกันไม่เกิน MAX_LIVE_EMBEDS อัน
+   ========================================================= */
+const MAX_LIVE_EMBEDS = 8;
+const EMBED_PREF_KEY = "wonbin_show_embeds";
+const liveEmbeds = new Set();
+
+function getEmbedUrl(postUrl) {
+  const url = String(postUrl || "").trim();
+
+  const instagram = url.match(
+    /^https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:[\w.]+\/)?(?:p|reels?|tv)\/([\w-]+)/i,
+  );
+  if (instagram) return "https://www.instagram.com/p/" + instagram[1] + "/embed/";
+
+  const tweet = url.match(
+    /^https?:\/\/(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com\/(?:i\/web|\w+)\/status(?:es)?\/(\d+)/i,
+  );
+  if (tweet) return "https://platform.twitter.com/embed/Tweet.html?dnt=true&id=" + tweet[1];
+
+  return "";
+}
+
+function createEmbedHtml(postUrl) {
+  const src = getEmbedUrl(postUrl);
+  return src
+    ? `<div class="embed" data-src="${escapeHtml(src)}"><span class="embed-loading">กำลังโหลด…</span></div>`
+    : "";
+}
+
+const embedObserver = new IntersectionObserver(
+  function (entries) {
+    entries.forEach(function (entry) {
+      const element = entry.target;
+      clearTimeout(element.loadTimer);
+      element.isNear = entry.isIntersecting;
+      // รอแป๊บหนึ่ง เพื่อไม่โหลดโพสต์ที่แค่เลื่อนผ่านเร็ว ๆ
+      if (element.isNear) element.loadTimer = setTimeout(() => loadEmbed(element), 200);
+    });
+  },
+  { rootMargin: "300px 0px" },
+);
+
+function loadEmbed(element) {
+  if (!element.isConnected || element.querySelector("iframe")) return;
+
+  const frame = document.createElement("iframe");
+  frame.src = element.dataset.src;
+  frame.title = "โพสต์ต้นฉบับ";
+  frame.allow = "encrypted-media; fullscreen; picture-in-picture";
+  frame.setAttribute("scrolling", "no");
+  element.appendChild(frame);
+  liveEmbeds.add(element);
+
+  // เอาอันเก่าที่อยู่ไกลจอออก (ความสูงยังเท่าเดิม หน้าไม่กระโดด)
+  liveEmbeds.forEach(function (old) {
+    if (!old.isConnected) {
+      liveEmbeds.delete(old);
+    } else if (liveEmbeds.size > MAX_LIVE_EMBEDS && !old.isNear) {
+      old.querySelector("iframe").remove();
+      liveEmbeds.delete(old);
+    }
+  });
+}
+
+// Instagram และ X ส่งความสูงจริงของโพสต์กลับมาให้
+window.addEventListener("message", function (event) {
+  let height = 0;
+  try {
+    if (event.origin === "https://www.instagram.com") {
+      const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      if (data.type === "MEASURE") height = Number(data.details.height);
+    } else if (event.origin === "https://platform.twitter.com") {
+      const data = (typeof event.data === "string" ? JSON.parse(event.data) : event.data)["twttr.embed"];
+      if (data.method === "twttr.private.resize") height = Number(data.params[0].height);
+    }
+  } catch (error) {
+    return; // ข้อความอื่นที่ไม่เกี่ยวกับความสูง
+  }
+  if (!(height > 50 && height < 5000)) return;
+
+  liveEmbeds.forEach(function (element) {
+    const frame = element.querySelector("iframe");
+    if (frame && frame.contentWindow === event.source) {
+      element.style.setProperty("--embed-h", Math.ceil(height) + "px");
+    }
+  });
+});
+
+function setEmbedsVisible(visible) {
+  document.body.classList.toggle("embeds-off", !visible);
+  document.querySelectorAll(".embed-toggle").forEach(function (button) {
+    button.textContent = visible ? "ซ่อนโพสต์" : "แสดงโพสต์";
+  });
+}
+
+function toggleEmbeds() {
+  const visible = document.body.classList.contains("embeds-off");
+  setEmbedsVisible(visible);
+  try {
+    localStorage.setItem(EMBED_PREF_KEY, visible ? "1" : "0");
+  } catch (error) {
+    // จำค่าไม่ได้ก็ยังใช้งานได้ตามปกติ
+  }
+}
+
+function initEmbeds() {
+  let visible = true;
+  try {
+    visible = localStorage.getItem(EMBED_PREF_KEY) !== "0";
+  } catch (error) {
+    // ใช้ค่าเริ่มต้น
+  }
+  setEmbedsVisible(visible);
 }
 
 function getTwitterComments() {
@@ -426,7 +650,7 @@ function randomTwitterComment() {
   const comments = getTwitterComments();
   if (!comments.length) {
     currentTwitterComment = "";
-    setText("twitterRandomComment", dashboardData ? "ยังไม่มีคอมเมนต์สำหรับ 𝕏" : "กำลังโหลด…");
+    setText("twitterRandomComment", dashboardData ? "ยังไม่มีคอมเมนต์" : "กำลังโหลด…");
     return;
   }
   currentTwitterComment = pickDifferent(comments, currentTwitterComment);
@@ -540,7 +764,7 @@ function randomizeComment() {
 
   if (!comments.length) {
     currentRandomComment = "";
-    setText("randomCommentText", "ไม่มีคอมเมนต์สำหรับหัวข้อและภาษาที่เลือก");
+    setText("randomCommentText", "ยังไม่มี ลองเปลี่ยนหัวข้อหรือภาษา");
     return;
   }
 
@@ -554,7 +778,7 @@ function copyCurrentComment() {
 
 function copyAndOpenPost() {
   if (!currentCommentPost || !currentCommentPost.postUrl) return;
-  if (currentRandomComment) copyText(currentRandomComment, "คัดลอกแล้ว — วางในช่องคอมเมนต์ได้เลย ✓");
+  if (currentRandomComment) copyText(currentRandomComment, "คัดลอกแล้ว วางได้เลย ✓");
   window.open(currentCommentPost.postUrl, "_blank", "noopener,noreferrer");
 }
 
@@ -569,9 +793,9 @@ function pickDifferent(items, current) {
 }
 
 function copyText(text, successMessage) {
-  const message = successMessage || "คัดลอกคอมเมนต์แล้ว ✓";
+  const message = successMessage || "คัดลอกแล้ว ✓";
   if (!text) {
-    showToast("ยังไม่มีคอมเมนต์ให้คัดลอก");
+    showToast("ยังไม่มีคอมเมนต์");
     return;
   }
 
@@ -599,7 +823,7 @@ function fallbackCopy(text, message) {
     ok = false;
   }
   textarea.remove();
-  showToast(ok ? message : "คัดลอกไม่สำเร็จ กดค้างที่ข้อความเพื่อคัดลอก");
+  showToast(ok ? message : "คัดลอกไม่ได้ กดค้างที่ข้อความแทน");
 }
 
 /* =========================================================
@@ -611,7 +835,7 @@ function renderInsightPosts() {
 
   const posts = getPosts();
   if (!posts.length) {
-    container.innerHTML = createEmptyState("ยังไม่มีข้อมูล Insight");
+    container.innerHTML = createEmptyState("ยังไม่มีข้อมูล");
     return;
   }
 
@@ -658,7 +882,7 @@ function renderTrendIfNeeded() {
   const loadingEl = document.getElementById("chartLoading");
   if (loadingEl && !trendChart) {
     loadingEl.hidden = false;
-    loadingEl.textContent = "กำลังโหลดกราฟ…";
+    loadingEl.textContent = "กำลังโหลด…";
   }
 
   loadChartJs().then(
@@ -698,11 +922,11 @@ function renderTrend(history) {
 
   const points = Array.from(grouped.values()).sort((a, b) => a.time - b.time);
   const series = [
-    ["Likes", "likes", "#ff3fd2"],
-    ["Comments", "comments", "#5f8f0a"],
-    ["Views", "views", "#14a3b8"],
+    ["Likes", "likes", "#f2668b"],
+    ["Comments", "comments", "#1f78cc"],
+    ["Views", "views", "#17a58f"],
     ["Shares", "shares", "#8b5cf6"],
-    ["Reposts", "saves", "#f59e0b"],
+    ["Reposts", "saves", "#eaa300"],
   ];
 
   const labels = points.map((point) => point.label);
@@ -741,9 +965,9 @@ function renderTrend(history) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: "#d81bac",
-          titleColor: "#fffaf0",
-          bodyColor: "#ece1c8",
+          backgroundColor: "#17324d",
+          titleColor: "#ffffff",
+          bodyColor: "#d6eefb",
           padding: 10,
           titleFont: font,
           bodyFont: font,
@@ -756,13 +980,13 @@ function renderTrend(history) {
         x: {
           border: { display: false },
           grid: { display: false },
-          ticks: { color: "#7a7064", font: font, maxTicksLimit: 5, maxRotation: 0 },
+          ticks: { color: "#506579", font: font, maxTicksLimit: 4, autoSkipPadding: 12, maxRotation: 0 },
         },
         y: {
           beginAtZero: true,
           border: { display: false },
           grid: { color: "rgba(114,81,69,.08)" },
-          ticks: { color: "#7a7064", font: font, callback: (value) => formatCompactNumber(value) },
+          ticks: { color: "#506579", font: font, callback: (value) => formatCompactNumber(value) },
         },
       },
     },
@@ -774,64 +998,41 @@ function renderTrend(history) {
    ========================================================= */
 const KNOWLEDGE = {
   emv: {
-    badge: "VALUE METRIC",
     title: "EMV",
     subtitle: "Earned Media Value",
     body: `
-      <p>EMV หรือ Earned Media Value คือการประเมินมูลค่าทางสื่อที่เกิดจาก Exposure หรือ Engagement ที่แบรนด์ได้รับโดยไม่ได้มองเพียงยอด Interaction อย่างเดียว</p>
-      <div class="knowledge-block"><strong>จำง่าย ๆ</strong>Content ของ <strong>วอนบิน</strong> สร้าง Exposure และ Engagement ได้มากแค่ไหนก็จะมีค่ามากเท่านั้น</div>
+      <p>มูลค่าสื่อที่แบรนด์ได้จากการถูกเห็นและ engagement ไม่ได้ดูแค่ยอดไลก์หรือคอมเมนต์</p>
+      <div class="knowledge-block"><strong>จำง่าย ๆ</strong>โพสต์ของ <strong>วอนบิน</strong> ยิ่งมีคนเห็นและมีส่วนร่วมมาก มูลค่ายิ่งสูง</div>
       <div class="formula">Exposure / Engagement × Assigned Value = Estimated EMV</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ:</b>เน้น quality + genuine engagement(การมีส่นร่วมจริง ๆ ไม่ใช่การ spam) <strong>likes / comments / reposts บน Instagram มากกว่าการปั๊มตัวเลข</strong></div>`,
+      <div class="knowledge-warning"><b>ที่ต้องทำ</b><strong>ไลก์ คอมเมนต์ รีโพสต์บน Instagram</strong> แบบมีส่วนร่วมจริง ไม่ spam ไม่ปั๊มตัวเลข</div>`,
   },
 
   miv: {
-    badge: "INDUSTRY METRIC",
     title: "MIV®",
     subtitle: "Media Impact Value®",
     body: `
-      <p>Media Impact Value® เป็นการประเมินว่าโพสต์หนึ่งสร้างมูลค่าจากการถูกเห็นและพูดถึงมากแค่ไหน</p>
-      <div class="knowledge-block"><strong>ไม่ใช่แค่ Likes + Comments</strong>แต่ใช้หลายปัจจัยทั้งเชิงปริมาณและเชิงคุณภาพในการประเมินว่าสื่อพูดถึง <strong>วอนบิน</strong> แล้วสร้างผลลัพธ์มากแค่ไหน</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ:</b>ให้ engagement เกิดขึ้นจริง(ไม่ spam) กับโพสต์ของสื่อต่าง ๆจากสื่อใหญ่>เล็กและทำให้โพสต์มี context เกี่ยวกับศิลปิน / งาน/ Fashion Week จริง ๆ (เกี่ยวข้องกับงานนั้น ๆ โดยตรง)</div>
-    `,
+      <p>มูลค่าที่โพสต์หนึ่งสร้างได้จากการถูกเห็นและพูดถึง</p>
+      <div class="knowledge-block"><strong>ไม่ใช่แค่ Likes + Comments</strong>ดูทั้งปริมาณและคุณภาพ ว่าสื่อพูดถึง <strong>วอนบิน</strong> แล้วได้ผลแค่ไหน</div>
+      <div class="knowledge-warning"><b>ที่ต้องทำ</b>มีส่วนร่วมกับโพสต์ของสื่อ เริ่มจากสื่อใหญ่ไปเล็ก พูดถึงศิลปิน งาน หรือ Fashion Week ให้ตรงเรื่อง ไม่ spam</div>`,
   },
 
   sov: {
-    badge: "VISIBILITY METRIC",
     title: "SOV",
     subtitle: "Share of Voice",
     body: `
-    <p>SOV หรือ Share of Voice ใช้ดูว่า <strong>วอนบิน</strong> มีสัดส่วนการถูกพูดถึงมากแค่ไหน เมื่อเทียบกับศิลปิน / Celebrity / Ambassador คนอื่น ๆ ภายในช่วงเวลา งาน หรือ Conversation เดียวกัน</p>
-    <div class="knowledge-block">
-      <strong>จำง่าย ๆ</strong>ยิ่งชื่อ <strong>Wonbin / 원빈 / วอนบิน</strong> ถูกพูดถึงใน Conversation ที่เกี่ยวข้องกับ CHANEL และ Fashion Week มากเท่าไร Share of Voice ก็มีโอกาสสูงขึ้น
-    </div>
-    <div class="knowledge-warning">
-      <b>ที่ต้องทำ:</b> สร้าง Conversation ที่เกี่ยวข้องจริง เช่น พูดถึง <strong>Wonbin + CHANEL + Fashion Week</strong>, แชร์โพสต์จาก Official / Media และพูดถึงลุค, Performance, Airport Look หรือโมเมนต์ที่เกี่ยวข้องกับงานโดยเน้นการพูดคุยที่เป็นธรรมชาติและไม่ Spam
-    </div>
-  `,
+      <p><strong>วอนบิน</strong> ถูกพูดถึงเป็นสัดส่วนเท่าไร เทียบกับศิลปินหรือ Ambassador คนอื่นในงานหรือช่วงเวลาเดียวกัน</p>
+      <div class="knowledge-block"><strong>จำง่าย ๆ</strong>ยิ่งชื่อ <strong>Wonbin / 원빈 / วอนบิน</strong> ถูกพูดถึงคู่กับ CHANEL และ Fashion Week มาก SOV ยิ่งมีโอกาสสูง</div>
+      <div class="knowledge-warning"><b>ที่ต้องทำ</b>พูดถึง <strong>Wonbin + CHANEL + Fashion Week</strong> แชร์โพสต์จาก Official / Media คุยเรื่องลุค, Performance หรือ Airport Look แบบเป็นธรรมชาติ ไม่ spam</div>`,
   },
 
   aiv: {
-    badge: "AI VISIBILITY METRIC",
     title: "AIV",
     subtitle: "AI Visibility",
     body: `
-    <p>
-      AIV หรือ AI Visibility เป็น Metric ใหม่ที่ใช้วัดว่า
-      <strong>Brand ถูกมองเห็นและถูกนำเสนออย่างไรในคำตอบของ AI / LLM</strong></p>
-
-    <div class="knowledge-block">
-      <strong>สำหรับ WONBIN × CHANEL</strong>AIV ช่วยมองว่าเมื่อ AI พูดถึง CHANEL, Fashion Week หรือเหตุการณ์ที่เกี่ยวข้อง <strong>วอนบินถูกเชื่อมโยงและปรากฏอยู่ใน Conversation เหล่านั้นอย่างไร</strong>
-    </div>
-
-    <div class="knowledge-block">
-      <strong>ต่างจาก MIV® ยังไง?</strong>MIV® → วัด Impact และ Visibility ที่เกิดจาก Media Coverage<br>
-      AIV → มอง Visibility และการนำเสนอ Brand ภายในคำตอบของ AI / LLM
-    </div>
-
-    <div class="knowledge-warning">
-      <b>ที่ต้องทำ:</b>เน้นข้อมูลที่ <strong>ถูกต้อง มี Context และมีความสอดคล้องกัน</strong> เช่น WONBIN + CHANEL + Event / Fashion Weekรวมถึงสนับสนุน Editorial และ Earned Media ที่มีเนื้อหาเกี่ยวข้องจริง เพราะแหล่งข้อมูลเหล่านี้มีบทบาทต่อสิ่งที่ AI นำไปอ้างอิงและใช้สร้างคำตอบ
-    </div>
-  `,
+      <p>วัดว่า <strong>AI พูดถึงและนำเสนอแบรนด์อย่างไร</strong> ในคำตอบ</p>
+      <div class="knowledge-block"><strong>สำหรับ WONBIN × CHANEL</strong>เวลา AI พูดถึง CHANEL หรือ Fashion Week มี <strong>วอนบิน</strong> อยู่ในนั้นไหม และพูดถึงอย่างไร</div>
+      <div class="knowledge-block"><strong>ต่างจาก MIV® ยังไง?</strong>MIV® วัดผลจากสื่อ<br>AIV วัดจากคำตอบของ AI</div>
+      <div class="knowledge-warning"><b>ที่ต้องทำ</b>โพสต์ข้อมูลที่ <strong>ถูกต้อง ครบ และตรงกัน</strong> เช่น WONBIN + CHANEL + ชื่องาน และช่วยดันบทความจากสื่อ เพราะ AI ใช้อ้างอิง</div>`,
   },
 };
 
@@ -839,7 +1040,6 @@ function openKnowledge(type) {
   const item = KNOWLEDGE[type];
   if (!item) return;
 
-  setText("knowledgeBadge", item.badge);
   setText("knowledgeTitle", item.title);
   setText("knowledgeSubtitle", item.subtitle);
   document.getElementById("knowledgeBody").innerHTML = item.body;
