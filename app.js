@@ -46,13 +46,15 @@ let chartDirty = true;
 
 let autoRefreshTimer = null;
 let toastTimer = null;
+let lastSync = { state: "loading", keys: ["loading"] };
 
 /* =========================================================
    Boot — แสดงข้อมูลจากแคชทันที แล้วค่อยดึงข้อมูลใหม่เบื้องหลัง
    ========================================================= */
 document.addEventListener("DOMContentLoaded", function () {
+  translatePage();
   initEmbeds();
-  renderTitleBeads("WONBIN × CHANEL");
+  renderTitleBeads("WONBIN ×");
 
   const cached = readCache();
 
@@ -72,6 +74,26 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.getElementById("commentOpenPost").addEventListener("click", copyAndOpenPost);
 });
+
+// เปลี่ยนภาษาทั้งหน้าโดยไม่ต้องโหลดข้อมูลใหม่
+function setLanguage(lang) {
+  if (!LANGS.includes(lang)) return;
+  currentLang = lang;
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch (error) {
+    // จำค่าไม่ได้ก็ยังเปลี่ยนภาษาได้
+  }
+
+  translatePage();
+  setSyncState(lastSync.state, ...lastSync.keys);
+  setEmbedsVisible(!document.body.classList.contains("embeds-off"));
+  setText("twitterRandomComment", currentTwitterComment || t("tapShuffle"));
+
+  chartDirty = true;
+  if (dashboardData) renderDashboard();
+  else if (lastSync.state === "error") showLoadError();
+}
 
 function readCache() {
   try {
@@ -105,7 +127,7 @@ async function fetchDashboardRaw() {
       cache: "no-store",
     });
     if (!response.ok) {
-      throw new Error("โหลดข้อมูลไม่สำเร็จ (" + response.status + ")");
+      throw new Error("HTTP " + response.status);
     }
     return await response.text();
   } finally {
@@ -117,7 +139,7 @@ async function loadDashboard(options) {
   const manual = Boolean(options && options.manual);
   if (isFetching) return;
   isFetching = true;
-  setSyncState("loading", dashboardData ? "กำลังอัปเดต…" : "กำลังโหลด…");
+  setSyncState("loading", dashboardData ? "updating" : "loading");
 
   try {
     const raw = await fetchDashboardRaw();
@@ -125,19 +147,19 @@ async function loadDashboard(options) {
     lastFetchAt = Date.now();
     writeCache(raw);
     applyData(raw, lastFetchAt);
-    setSyncState("ok", "ล่าสุดแล้ว");
-    if (manual) showToast("อัปเดตแล้ว ✓");
+    setSyncState("ok", "upToDate");
+    if (manual) showToast(t("updatedToast"));
   } catch (error) {
     console.error("Dashboard error:", error);
-    const message = error && error.name === "AbortError" ? "เซิร์ฟเวอร์ตอบช้า" : "โหลดไม่สำเร็จ";
+    const message = error && error.name === "AbortError" ? "slowServer" : "loadFailed";
 
     if (dashboardData) {
-      setSyncState("error", message + " · ข้อมูลเดิม");
+      setSyncState("error", message, "oldData");
     } else {
       setSyncState("error", message);
       showLoadError();
     }
-    if (manual) showToast(message + " ลองใหม่นะ");
+    if (manual) showToast(t(message) + " · " + t("tryAgainToast"));
   } finally {
     isFetching = false;
     setupAutoRefresh();
@@ -183,17 +205,18 @@ function setupAutoRefresh() {
   }, getRefreshSeconds() * 1000);
 }
 
-function setSyncState(state, text) {
+function setSyncState(state, ...keys) {
+  lastSync = { state: state, keys: keys };
   const dot = document.getElementById("syncDot");
   const button = document.getElementById("refreshButton");
   if (dot) dot.className = "sync-dot " + state;
   if (button) button.classList.toggle("spinning", state === "loading");
-  setText("syncState", text);
+  setText("syncState", keys.map((key) => t(key)).join(" · "));
 }
 
 function showLoadError() {
   const html =
-    '<div class="empty">โหลดไม่สำเร็จ<br><button class="btn btn-dark" style="margin-top:12px" type="button" onclick="manualRefresh()">ลองใหม่</button></div>';
+    `<div class="empty">${t("loadFailed")}<br><button class="btn btn-dark" style="margin-top:12px" type="button" onclick="manualRefresh()">${t("tryAgain")}</button></div>`;
   ["homePriorityList", "postsGrid", "insightPosts"].forEach(function (id) {
     const element = document.getElementById(id);
     if (element) {
@@ -209,7 +232,7 @@ function showLoadError() {
 function renderDashboard() {
   const data = dashboardData || {};
 
-  renderTitleBeads(data.campaign || "WONBIN × CHANEL");
+  renderTitleBeads(data.campaign || "WONBIN ×");
   setText("lastUpdated", data.updatedAt || "—");
 
   setupPostFilters();
@@ -272,12 +295,12 @@ function switchTab(tab, scrollTop) {
 
 function setupPostFilters() {
   const posts = getPosts();
-  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), "ทุกบัญชี");
-  fillSelect("contentFilter", unique(posts.map((post) => post.contentType)), "ทุกประเภท");
+  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), t("allAccounts"));
+  fillSelect("contentFilter", unique(posts.map((post) => post.contentType)), t("allTypes"));
 }
 
 function setupHomeCampaignFilter() {
-  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), "ทุกบัญชี");
+  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), t("allAccounts"));
 }
 
 function setPriorityFilter(value) {
@@ -308,7 +331,7 @@ function updateMoreButton(id, total, limit) {
   const button = document.getElementById(id);
   const left = total - limit;
   button.hidden = left <= 0;
-  button.textContent = "ดูเพิ่ม (เหลือ " + left + ")";
+  button.textContent = t("seeMore", { n: left });
 }
 
 // ไปหน้าโพสต์ โดยใช้บัญชีที่เลือกไว้ในหน้าแรกต่อ
@@ -340,17 +363,17 @@ function renderHomePriority() {
   const posts = sortPostsByPriority(getHomeFilteredPosts());
   // โชว์สื่อที่เน้นให้ครบทุกโพสต์ แม้จะเกินจำนวนปกติ
   const limit = Math.max(HOME_POST_LIMIT, posts.filter(needsFocus).length);
-  renderCardList("homePriorityList", posts.slice(0, limit), "ยังไม่มีโพสต์");
+  renderCardList("homePriorityList", posts.slice(0, limit), t("noPostsYet"));
   setText("homePostCount", posts.length);
 
   const button = document.getElementById("homeSeeAll");
   button.hidden = posts.length <= limit;
-  button.textContent = "ดูทั้งหมด (" + posts.length + ") →";
+  button.textContent = t("seeAll", { n: posts.length });
 }
 
 function renderPostsPage() {
   const posts = sortPostsByPriority(getFilteredPosts());
-  renderCardList("postsGrid", posts.slice(0, postsLimit), "ไม่พบโพสต์");
+  renderCardList("postsGrid", posts.slice(0, postsLimit), t("noPostsFound"));
   updateMoreButton("postsMore", posts.length, postsLimit);
   updatePostSummary(posts);
 }
@@ -447,7 +470,7 @@ function createPostCard(post) {
       <div class="post-head">
         <div class="post-title">${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span></div>
         <div class="post-meta">
-          ${needsFocus(post) ? '<span class="badge badge-focus">★ เน้น</span>' : ""}
+          ${needsFocus(post) ? `<span class="badge badge-focus">${t("focus")}</span>` : ""}
           <span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>
           <span>❤︎ ${formatCompactMetric(post.likes)}</span>
         </div>
@@ -457,26 +480,26 @@ function createPostCard(post) {
     <div>
       <div class="post-numbers">
         <div>
-          <small>คอมเมนต์</small>
+          <small>${t("comments")}</small>
           <div class="post-count">${formatMetric(post.comments)}${
             target > 0 ? ` <span>/ ${formatNumber(target)}</span>` : ""
           }</div>
         </div>
         <div class="post-left">
-          <small>ขาดอีก</small>
+          <small>${t("left")}</small>
           <strong>${hasMetricValue(left) ? formatNumber(left) : "—"}</strong>
         </div>
       </div>
       <div class="progress" style="margin-top:8px"><div style="width:${progressValue}%"></div></div>
-      <div class="progress-label">${hasMetricValue(progress) ? formatPercent(progress) + " ของเป้า" : target > 0 ? "รอข้อมูล" : "ไม่มีเป้า"}</div>
+      <div class="progress-label">${hasMetricValue(progress) ? t("ofGoal", { n: formatPercent(progress) }) : target > 0 ? t("waitingData") : t("noGoal")}</div>
     </div>
 
     <div class="btn-row">
-      <button type="button" class="btn btn-dark" data-comment-post>✎ เมนต์</button>
+      <button type="button" class="btn btn-dark" data-comment-post>${t("commentButton")}</button>
       ${
         post.postUrl
-          ? `<a class="btn btn-outline" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด IG ↗</a>`
-          : `<button type="button" class="btn btn-outline" disabled>ไม่มีลิงก์</button>`
+          ? `<a class="btn btn-outline" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">${t("openIg")}</a>`
+          : `<button type="button" class="btn btn-outline" disabled>${t("noLink")}</button>`
       }
     </div>
     </div>
@@ -515,7 +538,7 @@ function renderTwitterPosts() {
   if (!container) return;
 
   const posts = getTwitterPosts();
-  renderEmbedCards(container, posts.slice(0, twitterLimit), createTwitterCard, "ยังไม่มีโพสต์ 𝕏");
+  renderEmbedCards(container, posts.slice(0, twitterLimit), createTwitterCard, t("noXPosts"));
   updateMoreButton("twitterMore", posts.length, twitterLimit);
 }
 
@@ -524,7 +547,7 @@ function createTwitterCard(post) {
   const title = post.title || post.brand || post.postId || "Twitter / X Post";
   const meta = [post.title ? post.brand : "", post.postId].filter(Boolean).join(" · ");
   const link = post.postUrl
-    ? `<a class="btn btn-dark" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">เปิด ↗</a>`
+    ? `<a class="btn btn-dark" href="${escapeHtml(post.postUrl)}" target="_blank" rel="noopener noreferrer">${t("open")}</a>`
     : "";
 
   card.className = "x-card";
@@ -569,7 +592,7 @@ function getEmbedUrl(postUrl) {
 function createEmbedHtml(postUrl) {
   const src = getEmbedUrl(postUrl);
   return src
-    ? `<div class="embed" data-src="${escapeHtml(src)}"><span class="embed-loading">กำลังโหลด…</span></div>`
+    ? `<div class="embed" data-src="${escapeHtml(src)}"><span class="embed-loading" data-i18n="loading">${t("loading")}</span></div>`
     : "";
 }
 
@@ -591,7 +614,8 @@ function loadEmbed(element) {
 
   const frame = document.createElement("iframe");
   frame.src = element.dataset.src;
-  frame.title = "โพสต์ต้นฉบับ";
+  frame.title = t("originalPost");
+  frame.dataset.i18nTitle = "originalPost";
   frame.allow = "encrypted-media; fullscreen; picture-in-picture";
   frame.setAttribute("scrolling", "no");
   element.appendChild(frame);
@@ -635,7 +659,7 @@ window.addEventListener("message", function (event) {
 function setEmbedsVisible(visible) {
   document.body.classList.toggle("embeds-off", !visible);
   document.querySelectorAll(".embed-toggle").forEach(function (button) {
-    button.textContent = visible ? "ซ่อนโพสต์" : "แสดงโพสต์";
+    button.textContent = visible ? t("hidePosts") : t("showPosts");
   });
 }
 
@@ -669,7 +693,7 @@ function randomTwitterComment() {
   const comments = getTwitterComments();
   if (!comments.length) {
     currentTwitterComment = "";
-    setText("twitterRandomComment", dashboardData ? "ยังไม่มีคอมเมนต์" : "กำลังโหลด…");
+    setText("twitterRandomComment", dashboardData ? t("noComments") : t("loading"));
     return;
   }
   currentTwitterComment = pickDifferent(comments, currentTwitterComment);
@@ -737,7 +761,7 @@ function renderCommentCategories() {
 
   const categories = getCommentCategories();
   if (!categories.length) {
-    container.innerHTML = '<span class="muted">ยังไม่มีหัวข้อ</span>';
+    container.innerHTML = `<span class="muted">${t("noTopics")}</span>`;
     return;
   }
 
@@ -779,11 +803,11 @@ function randomizeComment() {
     return categoryMatch && languageMatch;
   });
 
-  setText("commentAvailability", comments.length ? comments.length + " แบบ" : "ไม่มีข้อความ");
+  setText("commentAvailability", comments.length ? t("choices", { n: comments.length }) : t("noChoices"));
 
   if (!comments.length) {
     currentRandomComment = "";
-    setText("randomCommentText", "ยังไม่มี ลองเปลี่ยนหัวข้อหรือภาษา");
+    setText("randomCommentText", t("noMatch"));
     return;
   }
 
@@ -797,7 +821,7 @@ function copyCurrentComment() {
 
 function copyAndOpenPost() {
   if (!currentCommentPost || !currentCommentPost.postUrl) return;
-  if (currentRandomComment) copyText(currentRandomComment, "คัดลอกแล้ว วางได้เลย ✓");
+  if (currentRandomComment) copyText(currentRandomComment, t("copiedPaste"));
   window.open(currentCommentPost.postUrl, "_blank", "noopener,noreferrer");
 }
 
@@ -812,9 +836,9 @@ function pickDifferent(items, current) {
 }
 
 function copyText(text, successMessage) {
-  const message = successMessage || "คัดลอกแล้ว ✓";
+  const message = successMessage || t("copied");
   if (!text) {
-    showToast("ยังไม่มีคอมเมนต์");
+    showToast(t("noComments"));
     return;
   }
 
@@ -842,7 +866,7 @@ function fallbackCopy(text, message) {
     ok = false;
   }
   textarea.remove();
-  showToast(ok ? message : "คัดลอกไม่ได้ กดค้างที่ข้อความแทน");
+  showToast(ok ? message : t("copyFailed"));
 }
 
 /* =========================================================
@@ -854,7 +878,7 @@ function renderInsightPosts() {
 
   const posts = getPosts();
   if (!posts.length) {
-    container.innerHTML = createEmptyState("ยังไม่มีข้อมูล");
+    container.innerHTML = createEmptyState(t("noData"));
     return;
   }
 
@@ -901,7 +925,7 @@ function renderTrendIfNeeded() {
   const loadingEl = document.getElementById("chartLoading");
   if (loadingEl && !trendChart) {
     loadingEl.hidden = false;
-    loadingEl.textContent = "กำลังโหลด…";
+    loadingEl.textContent = t("loading");
   }
 
   loadChartJs().then(
@@ -911,17 +935,17 @@ function renderTrendIfNeeded() {
       renderTrend(dashboardData.history || []);
     },
     function () {
-      if (loadingEl) loadingEl.textContent = "โหลดกราฟไม่สำเร็จ";
+      if (loadingEl) loadingEl.textContent = t("chartFailed");
     },
   );
 }
 
 const TREND_METRICS = [
-  { key: "comments", label: "คอมเมนต์", color: "#1f78cc" },
-  { key: "likes", label: "ไลก์", color: "#f2668b" },
-  { key: "views", label: "วิว", color: "#17a58f" },
-  { key: "shares", label: "แชร์", color: "#8b5cf6" },
-  { key: "saves", label: "รีโพสต์", color: "#eaa300" },
+  { key: "comments", color: "#1f78cc" },
+  { key: "likes", color: "#f2668b" },
+  { key: "views", color: "#17a58f" },
+  { key: "shares", color: "#8b5cf6" },
+  { key: "saves", color: "#eaa300" },
 ];
 const TREND_ROUND_GAP = 2 * 60 * 1000; // บันทึกห่างกันไม่เกิน 2 นาที = รอบเดียวกัน
 const TREND_MIN_COVERAGE = 0.8; // เริ่มกราฟเมื่อมีข้อมูลอย่างน้อย 80% ของโพสต์
@@ -977,7 +1001,7 @@ function renderTrendChips(metrics) {
   container.innerHTML = metrics
     .map(function (metric) {
       const active = metric.key === trendMetric;
-      return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" onclick="setTrendMetric('${metric.key}')">${metric.label}</button>`;
+      return `<button class="chip${active ? " active" : ""}" type="button" aria-pressed="${active}" onclick="setTrendMetric('${metric.key}')">${t(metric.key)}</button>`;
     })
     .join("");
 }
@@ -996,7 +1020,7 @@ function renderTrend(history) {
   const points = metric ? buildTrendPoints(history, posts, metric.key) : [];
   const emptyEl = document.getElementById("chartLoading");
   emptyEl.hidden = points.length > 0;
-  if (!points.length) emptyEl.textContent = "ยังไม่มีข้อมูล";
+  if (!points.length) emptyEl.textContent = t("noData");
   canvas.style.visibility = points.length ? "visible" : "hidden";
 
   if (points.length) {
@@ -1006,7 +1030,10 @@ function renderTrend(history) {
     setText("trendTotal", formatNumber(last.total));
     setText(
       "trendChange",
-      (change >= 0 ? "+" : "−") + formatNumber(Math.abs(change)) + " ตั้งแต่ " + formatChartDate(new Date(first.time).toISOString()),
+      t("since", {
+        n: (change >= 0 ? "+" : "−") + formatNumber(Math.abs(change)),
+        date: formatChartDate(first.time),
+      }),
     );
   } else {
     setText("trendTotal", "—");
@@ -1015,7 +1042,7 @@ function renderTrend(history) {
 
   const datasets = [
     {
-      label: metric ? metric.label : "",
+      label: metric ? t(metric.key) : "",
       data: points.map((point) => ({ x: point.time, y: point.total })),
       borderColor: metric ? metric.color : "#1f78cc",
       backgroundColor: metric ? metric.color : "#1f78cc",
@@ -1085,39 +1112,21 @@ const KNOWLEDGE = {
   emv: {
     title: "EMV",
     subtitle: "Earned Media Value",
-    body: `
-      <p>มูลค่าสื่อที่แบรนด์ได้จากการถูกเห็นและ engagement ไม่ได้ดูแค่ยอดไลก์หรือคอมเมนต์</p>
-      <div class="knowledge-block"><strong>จำง่าย ๆ</strong>โพสต์ของ <strong>วอนบิน</strong> ยิ่งมีคนเห็นและมีส่วนร่วมมาก มูลค่ายิ่งสูง</div>
-      <div class="formula">Exposure / Engagement × Assigned Value = Estimated EMV</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ</b><strong>ไลก์ คอมเมนต์ รีโพสต์บน Instagram</strong> แบบมีส่วนร่วมจริง ไม่ spam ไม่ปั๊มตัวเลข</div>`,
   },
 
   miv: {
     title: "MIV®",
     subtitle: "Media Impact Value®",
-    body: `
-      <p>มูลค่าที่โพสต์หนึ่งสร้างได้จากการถูกเห็นและพูดถึง</p>
-      <div class="knowledge-block"><strong>ไม่ใช่แค่ Likes + Comments</strong>ดูทั้งปริมาณและคุณภาพ ว่าสื่อพูดถึง <strong>วอนบิน</strong> แล้วได้ผลแค่ไหน</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ</b>มีส่วนร่วมกับโพสต์ของสื่อ เริ่มจากสื่อใหญ่ไปเล็ก พูดถึงศิลปิน งาน หรือ Fashion Week ให้ตรงเรื่อง ไม่ spam</div>`,
   },
 
   sov: {
     title: "SOV",
     subtitle: "Share of Voice",
-    body: `
-      <p><strong>วอนบิน</strong> ถูกพูดถึงเป็นสัดส่วนเท่าไร เทียบกับศิลปินหรือ Ambassador คนอื่นในงานหรือช่วงเวลาเดียวกัน</p>
-      <div class="knowledge-block"><strong>จำง่าย ๆ</strong>ยิ่งชื่อ <strong>Wonbin / 원빈 / วอนบิน</strong> ถูกพูดถึงคู่กับ CHANEL และ Fashion Week มาก SOV ยิ่งมีโอกาสสูง</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ</b>พูดถึง <strong>Wonbin + CHANEL + Fashion Week</strong> แชร์โพสต์จาก Official / Media คุยเรื่องลุค, Performance หรือ Airport Look แบบเป็นธรรมชาติ ไม่ spam</div>`,
   },
 
   aiv: {
     title: "AIV",
     subtitle: "AI Visibility",
-    body: `
-      <p>วัดว่า <strong>AI พูดถึงและนำเสนอแบรนด์อย่างไร</strong> ในคำตอบ</p>
-      <div class="knowledge-block"><strong>สำหรับ WONBIN × CHANEL</strong>เวลา AI พูดถึง CHANEL หรือ Fashion Week มี <strong>วอนบิน</strong> อยู่ในนั้นไหม และพูดถึงอย่างไร</div>
-      <div class="knowledge-block"><strong>ต่างจาก MIV® ยังไง?</strong>MIV® วัดผลจากสื่อ<br>AIV วัดจากคำตอบของ AI</div>
-      <div class="knowledge-warning"><b>ที่ต้องทำ</b>โพสต์ข้อมูลที่ <strong>ถูกต้อง ครบ และตรงกัน</strong> เช่น WONBIN + CHANEL + ชื่องาน และช่วยดันบทความจากสื่อ เพราะ AI ใช้อ้างอิง</div>`,
   },
 };
 
@@ -1127,7 +1136,7 @@ function openKnowledge(type) {
 
   setText("knowledgeTitle", item.title);
   setText("knowledgeSubtitle", item.subtitle);
-  document.getElementById("knowledgeBody").innerHTML = item.body;
+  document.getElementById("knowledgeBody").innerHTML = t(type);
   openModal("knowledgeModal");
 }
 
@@ -1260,16 +1269,7 @@ function sortPostsByPriority(posts) {
 }
 
 function getPriorityLabel(priority) {
-  switch (priority) {
-    case "high":
-      return "ต้องดัน";
-    case "medium":
-      return "กำลังไป";
-    case "complete":
-      return "ใกล้เป้า";
-    default:
-      return "ไม่มีข้อมูล";
-  }
+  return t(priority);
 }
 
 /* =========================================================
@@ -1347,16 +1347,21 @@ function getTimeValue(value) {
   return isNaN(time) ? 0 : time;
 }
 
-const chartDateFormatter = new Intl.DateTimeFormat("th-TH", {
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const chartDateFormatters = {};
+function getChartDateFormatter() {
+  chartDateFormatters[currentLang] ??= new Intl.DateTimeFormat(LANG_LOCALES[currentLang], {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return chartDateFormatters[currentLang];
+}
 
 function formatChartDate(value) {
   const date = new Date(value);
-  return isNaN(date.getTime()) ? "—" : chartDateFormatter.format(date);
+  return isNaN(date.getTime()) ? "—" : getChartDateFormatter().format(date);
 }
 
 function escapeHtml(value) {

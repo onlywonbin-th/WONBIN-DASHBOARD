@@ -5,8 +5,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#4ba3ec" />
-    <meta name="description" content="WONBIN × CHANEL Campaign Tracker — ติดตามโพสต์ สุ่มคอมเมนต์ และดูผล Engagement" />
-    <title>WONBIN × CHANEL Campaign Tracker</title>
+    <meta name="description" content="WONBIN Campaign Tracker — ติดตามโพสต์ สุ่มคอมเมนต์ และดูผล Engagement" />
+    <title>WONBIN Campaign Tracker</title>
 
     <!-- เชื่อมต่อล่วงหน้า: ข้อมูล, ฟอนต์, รูป -->
     <link rel="preconnect" href="https://script.google.com" crossorigin />
@@ -22,6 +22,7 @@
       onload="this.media='all'"
     />
     <link rel="stylesheet" href="./style.css" />
+    <script src="./i18n.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -30,12 +31,12 @@
       <div class="topbar-inner">
         <div class="brand">
           <div>
-            <h1 id="campaignTitle">WONBIN × CHANEL</h1>
+            <h1 id="campaignTitle">WONBIN ×</h1>
             <span class="brand-sub">CAMPAIGN TRACKER</span>
           </div>
         </div>
 
-        <nav class="contact" aria-label="ช่องทางติดต่อ">
+        <nav class="contact" aria-label="ช่องทางติดต่อ" data-i18n-label="contact">
           <a href="https://t.co/9AlZpKxOxO" target="_blank" rel="noopener noreferrer" aria-label="IG Broadcast">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="5"></rect>
@@ -50,6 +51,17 @@
             </svg>
             <span>X</span>
           </a>
+          <label class="lang-switch">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+            </svg>
+            <span id="langCode" aria-hidden="true">TH</span>
+            <select id="langSelect" aria-label="Language / ภาษา / 언어" onchange="setLanguage(this.value)">
+              <option value="th">ไทย</option>
+              <option value="en">English</option>
+              <option value="ko">한국어</option>
+            </select>
+          </label>
         </nav>
       </div>
     </header>
@@ -59,11 +71,11 @@
       <div class="statusbar-inner">
         <span id="syncDot" class="sync-dot" aria-hidden="true"></span>
         <span class="sync-text">
-          อัปเดต <strong id="lastUpdated">—</strong>
+          <span data-i18n="updated">อัปเดต</span> <strong id="lastUpdated">—</strong>
           <span class="sync-sep">·</span>
           <span id="syncState">กำลังโหลด…</span>
         </span>
-        <button id="refreshButton" class="refresh-btn" type="button" onclick="manualRefresh()" aria-label="รีเฟรชข้อมูล">
+        <button id="refreshButton" class="refresh-btn" type="button" onclick="manualRefresh()" aria-label="รีเฟรชข้อมูล" data-i18n-label="refresh">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
           </svg>
@@ -76,20 +88,20 @@
       <section id="tab-home" class="tab-page active" data-tab-page="home">
         <div class="summary-card">
           <div class="summary-count">
-            <span>ติดตามอยู่</span>
+            <span data-i18n="tracking">ติดตามอยู่</span>
             <strong id="homePostCount">–</strong>
           </div>
           <label class="select-wrap">
-            <span class="sr-only">เลือกบัญชี</span>
+            <span class="sr-only" data-i18n="chooseAccount">เลือกบัญชี</span>
             <select id="homeCampaignFilter" onchange="renderHomePriority()">
-              <option value="ALL">ทุกบัญชี</option>
+              <option value="ALL" data-i18n="allAccounts">ทุกบัญชี</option>
             </select>
           </label>
         </div>
 
         <section class="section">
           <div class="section-head">
-            <h2>ดันก่อน</h2>
+            <h2 data-i18n="pushFirst">ดันก่อน</h2>
             <button class="link-btn embed-toggle" type="button" onclick="toggleEmbeds()">ซ่อนโพสต์</button>
           </div>
 
@@ -110,13 +122,13 @@
             <div class="random-box">
               <div class="random-head">
                 <div>
-                  <h3>คอมเมนต์ 𝕏</h3>
+                  <h3 data-i18n="xComments">คอมเมนต์ 𝕏</h3>
                 </div>
               </div>
               <div id="twitterRandomComment" class="random-text">กด “สุ่มใหม่”</div>
               <div class="btn-row">
-                <button class="btn btn-outline" type="button" onclick="randomTwitterComment()">✦ สุ่มใหม่</button>
-                <button class="btn btn-dark" type="button" onclick="copyTwitterComment()">คัดลอก</button>
+                <button class="btn btn-outline" type="button" onclick="randomTwitterComment()" data-i18n="shuffle">✦ สุ่มใหม่</button>
+                <button class="btn btn-dark" type="button" onclick="copyTwitterComment()" data-i18n="copy">คัดลอก</button>
               </div>
             </div>
             <div id="twitterPostList" class="card-list"></div>
@@ -125,15 +137,15 @@
         </section>
 
         <details class="tips-card">
-          <summary>คอมเมนต์ยังไงดี</summary>
-          <p>
-            ไทยหรืออังกฤษก็ได้ พูดถึง <strong>Wonbin + CHANEL / Fashion Week</strong> แบบเป็นธรรมชาติ ไม่ spam
+          <summary data-i18n="tipsTitle">คอมเมนต์ยังไงดี</summary>
+          <p data-i18n-html="tipsText">
+            ไทยหรืออังกฤษก็ได้ พูดถึง <strong>วอนบิน + ชื่อแบรนด์หรืองานในโพสต์นั้น</strong> แบบเป็นธรรมชาติ ไม่ spam
           </p>
-          <ul>
-            <li>Wonbin กับ CHANEL เข้ากันมาก ลุคนี้ดีสุด ๆ</li>
-            <li>วอนบินลุคนี้ที่ Paris Fashion Week หล่อมาก</li>
-            <li>Wonbin looks effortlessly chic on his way to Paris.</li>
-            <li>CHANEL and Wonbin look perfect together!</li>
+          <ul data-i18n-html="tipsList">
+            <li>วอนบินกับแบรนด์นี้เข้ากันมาก ลุคนี้ดีสุด ๆ</li>
+            <li>วอนบินลุคนี้หล่อมาก ดูแพงสุด ๆ</li>
+            <li>Wonbin looks effortlessly chic in this one.</li>
+            <li>Such a perfect match for Wonbin!</li>
           </ul>
         </details>
       </section>
@@ -141,31 +153,31 @@
       <!-- ================= POSTS ================= -->
       <section id="tab-posts" class="tab-page" data-tab-page="posts">
         <div class="page-title">
-          <h2>โพสต์ทั้งหมด</h2>
+          <h2 data-i18n="allPosts">โพสต์ทั้งหมด</h2>
         </div>
 
-        <div class="chips" role="group" aria-label="กรองตามสถานะ">
-          <button class="chip active" data-priority="all" type="button" onclick="setPriorityFilter('all')">ทั้งหมด</button>
-          <button class="chip" data-priority="high" type="button" onclick="setPriorityFilter('high')">ต้องดัน</button>
-          <button class="chip" data-priority="medium" type="button" onclick="setPriorityFilter('medium')">กำลังไป</button>
-          <button class="chip" data-priority="complete" type="button" onclick="setPriorityFilter('complete')">ใกล้เป้า</button>
+        <div class="chips" role="group" aria-label="กรองตามสถานะ" data-i18n-label="filterStatus">
+          <button class="chip active" data-priority="all" type="button" onclick="setPriorityFilter('all')" data-i18n="all">ทั้งหมด</button>
+          <button class="chip" data-priority="high" type="button" onclick="setPriorityFilter('high')" data-i18n="high">ต้องดัน</button>
+          <button class="chip" data-priority="medium" type="button" onclick="setPriorityFilter('medium')" data-i18n="medium">กำลังไป</button>
+          <button class="chip" data-priority="complete" type="button" onclick="setPriorityFilter('complete')" data-i18n="complete">ใกล้เป้า</button>
         </div>
 
         <div class="select-row">
           <label class="select-wrap">
-            <span class="sr-only">บัญชี</span>
-            <select id="brandFilter" onchange="resetPostsPage()"><option value="ALL">ทุกบัญชี</option></select>
+            <span class="sr-only" data-i18n="account">บัญชี</span>
+            <select id="brandFilter" onchange="resetPostsPage()"><option value="ALL" data-i18n="allAccounts">ทุกบัญชี</option></select>
           </label>
           <label class="select-wrap">
-            <span class="sr-only">ประเภทคอนเทนต์</span>
-            <select id="contentFilter" onchange="resetPostsPage()"><option value="ALL">ทุกประเภท</option></select>
+            <span class="sr-only" data-i18n="contentType">ประเภทคอนเทนต์</span>
+            <select id="contentFilter" onchange="resetPostsPage()"><option value="ALL" data-i18n="allTypes">ทุกประเภท</option></select>
           </label>
         </div>
 
         <div class="stat-row">
-          <div><strong id="postCount">–</strong><span>โพสต์</span></div>
-          <div><strong id="postTotalLeft">–</strong><span>ขาดคอมเมนต์</span></div>
-          <div><strong id="postAverageProgress">–</strong><span>ถึงเป้าเฉลี่ย</span></div>
+          <div><strong id="postCount">–</strong><span data-i18n="statPosts">โพสต์</span></div>
+          <div><strong id="postTotalLeft">–</strong><span data-i18n="statLeft">ขาดคอมเมนต์</span></div>
+          <div><strong id="postAverageProgress">–</strong><span data-i18n="statAverage">ถึงเป้าเฉลี่ย</span></div>
         </div>
 
         <div class="embed-bar"><button class="link-btn embed-toggle" type="button" onclick="toggleEmbeds()">ซ่อนโพสต์</button></div>
@@ -176,40 +188,40 @@
       <!-- ================= INSIGHTS ================= -->
       <section id="tab-insights" class="tab-page" data-tab-page="insights">
         <div class="page-title">
-          <h2>Insights</h2>
+          <h2 data-i18n="navInsights">Insights</h2>
         </div>
 
         <article class="card chart-card">
           <div class="chart-header">
             <div>
-              <strong>ยอดรวมทุกโพสต์</strong>
+              <strong data-i18n="totalAll">ยอดรวมทุกโพสต์</strong>
               <p class="trend-summary"><b id="trendTotal">—</b> <span id="trendChange"></span></p>
             </div>
-            <div id="trendMetrics" class="chips" role="group" aria-label="เลือกตัวเลข"></div>
+            <div id="trendMetrics" class="chips" role="group" aria-label="เลือกตัวเลข" data-i18n-label="chooseMetric"></div>
           </div>
           <div class="chart-wrapper">
-            <canvas id="trendChart" role="img" aria-label="กราฟยอดรวมทุกโพสต์ตามเวลา"></canvas>
-            <div id="chartLoading" class="chart-loading">กำลังโหลด…</div>
+            <canvas id="trendChart" role="img" aria-label="กราฟยอดรวมทุกโพสต์ตามเวลา" data-i18n-label="chartLabel"></canvas>
+            <div id="chartLoading" class="chart-loading" data-i18n="loading">กำลังโหลด…</div>
           </div>
         </article>
 
         <section class="section">
           <div class="section-head">
             <div>
-              <h2>ผลล่าสุด</h2>
+              <h2 data-i18n="latestResults">ผลล่าสุด</h2>
             </div>
           </div>
           <div id="insightPosts" class="card-list"></div>
         </section>
 
-        <p class="note"><b>—</b> = ไม่มีข้อมูล (ไม่ใช่ 0)</p>
+        <p class="note" data-i18n-html="dashNote"><b>—</b> = ไม่มีข้อมูล (ไม่ใช่ 0)</p>
       </section>
 
       <!-- ================= LEARN ================= -->
       <section id="tab-learn" class="tab-page" data-tab-page="learn">
         <div class="page-title">
-          <h2>คู่มือ Metric</h2>
-          <p>แตะการ์ดเพื่ออ่าน</p>
+          <h2 data-i18n="guideTitle">คู่มือ Metric</h2>
+          <p data-i18n="guideHint">แตะการ์ดเพื่ออ่าน</p>
         </div>
 
         <div class="learn-grid">
@@ -230,18 +242,18 @@
         <section class="section">
           <div class="section-head">
             <div>
-              <h2>ศัพท์สั้น ๆ</h2>
+              <h2 data-i18n="glossary">ศัพท์สั้น ๆ</h2>
             </div>
           </div>
           <div class="glossary">
-            <div><b>♡ Engagement</b><p>ไลก์ คอมเมนต์ แชร์ รีโพสต์</p></div>
-            <div><b>◉ Views</b><p>จำนวนครั้งที่ถูกดู</p></div>
-            <div><b>◎ Reach</b><p>จำนวนบัญชีที่เห็น (ไม่นับซ้ำ)</p></div>
-            <div><b>✓ Target Completion</b><p>ทำได้กี่ % ของเป้า</p></div>
+            <div><b>♡ Engagement</b><p data-i18n="gEngagement">ไลก์ คอมเมนต์ แชร์ รีโพสต์</p></div>
+            <div><b>◉ Views</b><p data-i18n="gViews">จำนวนครั้งที่ถูกดู</p></div>
+            <div><b>◎ Reach</b><p data-i18n="gReach">จำนวนบัญชีที่เห็น (ไม่นับซ้ำ)</p></div>
+            <div><b>✓ Target Completion</b><p data-i18n="gTarget">ทำได้กี่ % ของเป้า</p></div>
             <div>
               <b>ꕤ Sources</b>
               <p>EMV — Lefty, Launchmetrics · MIV® — Launchmetrics · SOV — Brandwatch, Sproutsocial, Makeinfluence · AIV — Launchmetrics, Vogue Business</p>
-              <p class="muted">วิธีคำนวณต่างกันตามผู้ให้บริการ · Special thanks 𝕏 — k'@maenoobi</p>
+              <p class="muted"><span data-i18n="gSources">วิธีคำนวณต่างกันตามผู้ให้บริการ</span> · Special thanks 𝕏 — k'@maenoobi</p>
             </div>
           </div>
         </section>
@@ -249,22 +261,22 @@
     </main>
 
     <!-- ================= BOTTOM NAV ================= -->
-    <nav class="bottom-nav" aria-label="เมนูหลัก">
+    <nav class="bottom-nav" aria-label="เมนูหลัก" data-i18n-label="mainMenu">
       <button class="nav-item active" data-tab-button="home" type="button" onclick="switchTab('home')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
-        <span>หน้าแรก</span>
+        <span data-i18n="navHome">หน้าแรก</span>
       </button>
       <button class="nav-item" data-tab-button="posts" type="button" onclick="switchTab('posts')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-        <span>โพสต์</span>
+        <span data-i18n="navPosts">โพสต์</span>
       </button>
       <button class="nav-item" data-tab-button="insights" type="button" onclick="switchTab('insights')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18" /><path d="M5 16l5-6 4 4 6-8" /></svg>
-        <span>Insights</span>
+        <span data-i18n="navInsights">Insights</span>
       </button>
       <button class="nav-item" data-tab-button="learn" type="button" onclick="switchTab('learn')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" /><path d="M12 17.5v.01" /></svg>
-        <span>คู่มือ</span>
+        <span data-i18n="navGuide">คู่มือ</span>
       </button>
     </nav>
 
@@ -274,32 +286,32 @@
         <div class="sheet-handle"></div>
         <div class="sheet-header">
           <div>
-            <h2 id="commentModalTitle">สุ่มเมนต์</h2>
+            <h2 id="commentModalTitle" data-i18n="modalTitle">สุ่มเมนต์</h2>
             <small id="commentModalPost" class="muted">—</small>
           </div>
-          <button class="close-btn" type="button" onclick="closeCommentModal()" aria-label="ปิด">×</button>
+          <button class="close-btn" type="button" onclick="closeCommentModal()" aria-label="ปิด" data-i18n-label="close">×</button>
         </div>
 
         <div class="random-box">
-          <div class="random-meta"><span>ลองอันนี้</span><span id="commentAvailability">—</span></div>
+          <div class="random-meta"><span data-i18n="tryThis">ลองอันนี้</span><span id="commentAvailability">—</span></div>
           <div id="randomCommentText" class="random-text">—</div>
         </div>
 
         <div class="btn-row">
-          <button class="btn btn-outline" type="button" onclick="randomizeComment()">✦ สุ่มใหม่</button>
-          <button class="btn btn-dark" type="button" onclick="copyCurrentComment()">คัดลอก</button>
+          <button class="btn btn-outline" type="button" onclick="randomizeComment()" data-i18n="shuffle">✦ สุ่มใหม่</button>
+          <button class="btn btn-dark" type="button" onclick="copyCurrentComment()" data-i18n="copy">คัดลอก</button>
         </div>
-        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button">คัดลอก + เปิด IG ↗</button>
+        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button" data-i18n="copyOpen">คัดลอก + เปิด IG ↗</button>
 
         <div class="field field-top">
-          <span class="field-label">หัวข้อ</span>
+          <span class="field-label" data-i18n="topic">หัวข้อ</span>
           <div id="commentCategoryChips" class="chips"></div>
         </div>
 
         <div class="field">
-          <span class="field-label">ภาษา</span>
+          <span class="field-label" data-i18n="language">ภาษา</span>
           <label class="select-wrap">
-            <span class="sr-only">ภาษา</span>
+            <span class="sr-only" data-i18n="language">ภาษา</span>
             <select id="commentLanguage" onchange="randomizeComment()"></select>
           </label>
         </div>
@@ -315,10 +327,10 @@
             <h2 id="knowledgeTitle">—</h2>
             <small id="knowledgeSubtitle" class="muted">—</small>
           </div>
-          <button class="close-btn" type="button" onclick="closeKnowledge()" aria-label="ปิด">×</button>
+          <button class="close-btn" type="button" onclick="closeKnowledge()" aria-label="ปิด" data-i18n-label="close">×</button>
         </div>
         <div id="knowledgeBody" class="knowledge-body"></div>
-        <button class="btn btn-dark btn-block" type="button" onclick="closeKnowledge()">ปิด</button>
+        <button class="btn btn-dark btn-block" type="button" onclick="closeKnowledge()" data-i18n="close">ปิด</button>
       </div>
     </div>
 
