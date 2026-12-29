@@ -963,9 +963,6 @@ function renderInsightPosts() {
           <div class="insight-values">
             <div><span>COMMENTS</span><strong>${formatCompactNumber(post.comments)}</strong></div>
             <div><span>LIKES</span><strong>${formatCompactNumber(post.likes)}</strong></div>
-            <div><span>VIEWS</span><strong>${formatCompactNumber(post.views)}</strong></div>
-            <div><span>REPOSTS</span><strong>${formatCompactNumber(post.saves)}</strong></div>
-            <div><span>SHARES</span><strong>${formatCompactNumber(post.shares)}</strong></div>
           </div>
         </article>`;
     })
@@ -1015,9 +1012,6 @@ function renderTrendIfNeeded() {
 const TREND_METRICS = [
   { key: "comments", color: "#1f78cc" },
   { key: "likes", color: "#f2668b" },
-  { key: "views", color: "#17a58f" },
-  { key: "shares", color: "#8b5cf6" },
-  { key: "saves", color: "#eaa300" },
 ];
 const TREND_ROUND_GAP = 2 * 60 * 1000; // บันทึกห่างกันไม่เกิน 2 นาที = รอบเดียวกัน
 const TREND_MIN_COVERAGE = 0.8; // เริ่มกราฟเมื่อมีข้อมูลอย่างน้อย 80% ของโพสต์

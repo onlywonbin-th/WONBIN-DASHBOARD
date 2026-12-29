@@ -93,9 +93,6 @@ const TEXT = {
   noData: ["ยังไม่มีข้อมูล", "No data yet", "아직 데이터가 없어요"],
   chartFailed: ["โหลดกราฟไม่สำเร็จ", "Couldn't load the chart", "그래프를 불러오지 못했어요"],
   likes: ["ไลก์", "Likes", "좋아요"],
-  views: ["วิว", "Views", "조회"],
-  shares: ["แชร์", "Shares", "공유"],
-  saves: ["รีโพสต์", "Reposts", "리포스트"],
   since: ["{n} ตั้งแต่ {date}", "{n} since {date}", "{date}부터 {n}"],
 
   // คู่มือ
