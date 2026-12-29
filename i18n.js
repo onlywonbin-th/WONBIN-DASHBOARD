@@ -69,6 +69,8 @@ const TEXT = {
   originalPost: ["โพสต์ต้นฉบับ", "Original post", "원본 게시물"],
   noPostsYet: ["ยังไม่มีโพสต์", "No posts yet", "아직 게시물이 없어요"],
   noPostsFound: ["ไม่พบโพสต์", "No posts found", "게시물을 찾을 수 없어요"],
+  done: ["✓ เมนต์แล้ว", "✓ Done", "✓ 완료"],
+  doneToday: ["วันนี้ {n}/{total}", "Today {n}/{total}", "오늘 {n}/{total}"],
   noXPosts: ["ยังไม่มีโพสต์ 𝕏", "No 𝕏 posts yet", "아직 𝕏 게시물이 없어요"],
 
   // หน้าโพสต์
@@ -112,6 +114,9 @@ const TEXT = {
   shuffle: ["✦ สุ่มใหม่", "✦ Shuffle", "✦ 다시 뽑기"],
   copy: ["คัดลอก", "Copy", "복사"],
   copyOpen: ["คัดลอก + เปิด IG ↗", "Copy + open IG ↗", "복사 + IG 열기 ↗"],
+  markDone: ["ติ๊กว่าเมนต์แล้ว", "Mark as done", "완료 표시"],
+  nextPost: ["โพสต์ถัดไป →", "Next post →", "다음 게시물 →"],
+  allDone: ["ครบทุกโพสต์แล้ว", "All posts done", "모두 완료했어요"],
   topic: ["หัวข้อ", "Topic", "주제"],
   language: ["ภาษา", "Language", "언어"],
   close: ["ปิด", "Close", "닫기"],

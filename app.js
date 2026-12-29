@@ -32,6 +32,10 @@ const FOCUS_ACCOUNTS = [
   "harpersbazaar",
   "esquire",
 ];
+
+// บัญชี 𝕏 ที่สำคัญที่สุด (ชื่อต้องตรงกับช่อง brand ในชีต) ขึ้นก่อน FOCUS_ACCOUNTS
+const TOP_X_ACCOUNTS = ["wwd"];
+
 let postsLimit = PAGE_SIZE;
 let twitterLimit = PAGE_SIZE;
 
@@ -359,12 +363,56 @@ function getHomeFilteredPosts() {
   return getPosts().filter((post) => brand === "ALL" || post.brand === brand);
 }
 
+/* =========================================================
+   โพสต์ที่เมนต์แล้ววันนี้ — จำในเครื่องนี้ เริ่มนับใหม่ทุกวัน
+   ========================================================= */
+const DONE_KEY = "wonbin_done_today";
+let doneToday = null;
+
+function getDoneIds() {
+  const day = new Date().toDateString();
+  if (doneToday && doneToday.day === day) return doneToday.ids;
+
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(DONE_KEY));
+  } catch (error) {
+    // อ่านไม่ได้ เริ่มนับใหม่
+  }
+  const ids = saved && saved.day === day && Array.isArray(saved.ids) ? saved.ids : [];
+  doneToday = { day: day, ids: new Set(ids) };
+  return doneToday.ids;
+}
+
+function isDone(post) {
+  return getDoneIds().has(String(post.postId));
+}
+
+function setDone(post, done) {
+  if (done === isDone(post)) return;
+  const ids = getDoneIds();
+  if (done) ids.add(String(post.postId));
+  else ids.delete(String(post.postId));
+
+  try {
+    localStorage.setItem(DONE_KEY, JSON.stringify({ day: doneToday.day, ids: [...ids] }));
+  } catch (error) {
+    // จำค่าไม่ได้ก็ยังใช้งานได้จนกว่าจะปิดหน้าเว็บ
+  }
+  renderHomePriority();
+  renderPostsPage();
+}
+
 function renderHomePriority() {
   const posts = sortPostsByPriority(getHomeFilteredPosts());
   // โชว์สื่อที่เน้นให้ครบทุกโพสต์ แม้จะเกินจำนวนปกติ
   const limit = Math.max(HOME_POST_LIMIT, posts.filter(needsFocus).length);
   renderCardList("homePriorityList", posts.slice(0, limit), t("noPostsYet"));
   setText("homePostCount", posts.length);
+
+  const shown = posts.slice(0, limit);
+  setText("doneCount", t("doneToday", { n: shown.filter(isDone).length, total: shown.length }));
+  document.getElementById("doneCount").hidden = !shown.length;
 
   const button = document.getElementById("homeSeeAll");
   button.hidden = posts.length <= limit;
@@ -462,7 +510,7 @@ function createPostCard(post) {
       ? ""
       : `<div class="post-thumb">📷</div>`;
 
-  card.className = "post-card priority-" + priority + (embed ? " has-embed" : "");
+  card.className = "post-card priority-" + priority + (embed ? " has-embed" : "") + (isDone(post) ? " is-done" : "");
   card.innerHTML = `
     <div class="card-body">
     <div class="post-top">
@@ -470,8 +518,9 @@ function createPostCard(post) {
       <div class="post-head">
         <div class="post-title">${escapeHtml(brand)} <span>· ${escapeHtml(title)}</span></div>
         <div class="post-meta">
+          ${isDone(post) ? `<span class="badge badge-done">${t("done")}</span>` : ""}
           ${needsFocus(post) ? `<span class="badge badge-focus">${t("focus")}</span>` : ""}
-          <span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>
+          ${isDone(post) ? "" : `<span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>`}
           <span>❤︎ ${formatCompactMetric(post.likes)}</span>
         </div>
       </div>
@@ -530,7 +579,12 @@ function switchPriorityTab(platform) {
 
 function getTwitterPosts() {
   const posts = dashboardData && Array.isArray(dashboardData.twitterPosts) ? dashboardData.twitterPosts : [];
-  return [...posts].sort((a, b) => Number(isFocusPost(b)) - Number(isFocusPost(a)));
+  return [...posts].sort((a, b) => getXRank(a) - getXRank(b));
+}
+
+function getXRank(post) {
+  if (TOP_X_ACCOUNTS.includes(String(post.brand || "").trim().toLowerCase())) return 0;
+  return isFocusPost(post) ? 1 : 2;
 }
 
 function renderTwitterPosts() {
@@ -557,6 +611,7 @@ function createTwitterCard(post) {
       <div class="x-info">
         <strong>${escapeHtml(title)}</strong>
         <small>${escapeHtml(meta)}</small>
+        ${getXRank(post) < 2 ? `<span class="badge badge-focus">${t("focus")}</span>` : ""}
       </div>
       ${link}
     </div>
@@ -708,6 +763,46 @@ function copyTwitterComment() {
    Comment modal
    ========================================================= */
 function openCommentModal(post) {
+  showCommentPost(post);
+  openModal("commentModal");
+}
+
+// โพสต์ถัดไปที่ยังไม่ได้เมนต์ ตามลำดับของหน้าที่เปิดอยู่ (ถึงท้ายแล้ววนกลับมาต้น)
+function getNextPost() {
+  if (!currentCommentPost) return null;
+  const posts = sortPostsByPriority(currentTab === "posts" ? getFilteredPosts() : getHomeFilteredPosts());
+  const index = posts.findIndex((post) => post.postId === currentCommentPost.postId);
+  const queue = [...posts.slice(index + 1), ...posts.slice(0, Math.max(index, 0))];
+  return queue.find((post) => !isDone(post)) || null;
+}
+
+function openNextPost() {
+  const next = getNextPost();
+  if (!next) return;
+  showCommentPost(next);
+  document.querySelector("#commentModal .sheet").scrollTop = 0;
+}
+
+function toggleCurrentDone() {
+  if (!currentCommentPost) return;
+  setDone(currentCommentPost, !isDone(currentCommentPost));
+  renderCommentProgress();
+}
+
+function renderCommentProgress() {
+  const done = isDone(currentCommentPost);
+  const doneButton = document.getElementById("commentDone");
+  doneButton.textContent = done ? t("done") : t("markDone");
+  doneButton.classList.toggle("is-done", done);
+  doneButton.setAttribute("aria-pressed", String(done));
+
+  const nextButton = document.getElementById("commentNext");
+  const next = getNextPost();
+  nextButton.disabled = !next;
+  nextButton.textContent = next ? t("nextPost") : t("allDone");
+}
+
+function showCommentPost(post) {
   currentCommentPost = post || null;
   currentRandomComment = "";
 
@@ -731,8 +826,7 @@ function openCommentModal(post) {
 
   const openButton = document.getElementById("commentOpenPost");
   openButton.hidden = !post.postUrl;
-
-  openModal("commentModal");
+  renderCommentProgress();
 }
 
 function closeCommentModal() {
@@ -823,6 +917,8 @@ function copyAndOpenPost() {
   if (!currentCommentPost || !currentCommentPost.postUrl) return;
   if (currentRandomComment) copyText(currentRandomComment, t("copiedPaste"));
   window.open(currentCommentPost.postUrl, "_blank", "noopener,noreferrer");
+  setDone(currentCommentPost, true);
+  renderCommentProgress();
 }
 
 function pickDifferent(items, current) {

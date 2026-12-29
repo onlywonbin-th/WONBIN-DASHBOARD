@@ -102,6 +102,7 @@
         <section class="section">
           <div class="section-head">
             <h2 data-i18n="pushFirst">ดันก่อน</h2>
+            <span id="doneCount" class="done-count" hidden></span>
             <button class="link-btn embed-toggle" type="button" onclick="toggleEmbeds()">ซ่อนโพสต์</button>
           </div>
 
@@ -302,6 +303,10 @@
           <button class="btn btn-dark" type="button" onclick="copyCurrentComment()" data-i18n="copy">คัดลอก</button>
         </div>
         <button id="commentOpenPost" class="btn btn-gold btn-block" type="button" data-i18n="copyOpen">คัดลอก + เปิด IG ↗</button>
+        <div class="btn-row next-row">
+          <button id="commentDone" class="btn btn-outline" type="button" aria-pressed="false" onclick="toggleCurrentDone()"></button>
+          <button id="commentNext" class="btn btn-outline" type="button" onclick="openNextPost()"></button>
+        </div>
 
         <div class="field field-top">
           <span class="field-label" data-i18n="topic">หัวข้อ</span>

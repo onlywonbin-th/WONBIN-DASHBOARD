@@ -415,8 +415,28 @@ summary:focus-visible {
 
 @media (min-width: 640px) {
   #homePriorityList,
-  #postsGrid {
-    grid-template-columns: 1fr 1fr;
+  #postsGrid,
+  #insightPosts,
+  #twitterPostList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ไอแพดและคอม: ใช้ความกว้างจอให้คุ้ม */
+@media (min-width: 720px) {
+  .topbar-inner,
+  .statusbar-inner,
+  .main {
+    max-width: 1140px;
+  }
+}
+
+@media (min-width: 1000px) {
+  #homePriorityList,
+  #postsGrid,
+  #insightPosts,
+  #twitterPostList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -728,6 +748,7 @@ summary:focus-visible {
 }
 
 .badge-focus { background: var(--butter); color: var(--text); }
+.badge-done { background: var(--green); color: #fff; }
 .badge-high { background: var(--red-soft); color: var(--red); }
 .badge-medium { background: var(--orange-soft); color: var(--orange); }
 .badge-complete { background: var(--green-soft); color: var(--green); }
@@ -852,6 +873,23 @@ summary:focus-visible {
 .btn-block {
   width: 100%;
   margin-top: 8px;
+}
+
+.btn.is-done {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.next-row {
+  margin-top: 8px;
+}
+
+.done-count {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
 }
 
 /* ---------- Twitter / random ---------- */
@@ -1529,7 +1567,7 @@ summary:focus-visible {
 }
 
 /* =========================================================
-   มือถือ: ย่อโพสต์ embed ให้การ์ดสั้นลง
+   ย่อโพสต์ embed ให้การ์ดสั้นลง (ทุกขนาดจอ)
    ========================================================= */
 @media (max-width: 639px) {
   /* เหลือแค่ไอคอน ให้มีที่ใส่ปุ่มภาษา */
@@ -1542,78 +1580,78 @@ summary:focus-visible {
   .contact a span {
     display: none;
   }
+}
 
-  /* Instagram: โพสต์ย่ออยู่ซ้าย ตัวเลขกับปุ่มอยู่ขวา */
-  body:not(.embeds-off) .post-card.has-embed {
-    display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
-    align-items: start;
-    gap: 10px;
-    padding: 27px 10px 10px;
-  }
+/* Instagram: โพสต์ย่ออยู่ซ้าย ตัวเลขกับปุ่มอยู่ขวา */
+body:not(.embeds-off) .post-card.has-embed {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 27px 10px 10px;
+}
 
-  .post-card.has-embed .embed {
-    --embed-scale: 0.4;
-    order: -1;
-    margin: 0;
-  }
+.post-card.has-embed .embed {
+  --embed-scale: 0.4;
+  order: -1;
+  margin: 0;
+}
 
-  body:not(.embeds-off) .has-embed .card-body {
-    gap: 8px;
-  }
+body:not(.embeds-off) .has-embed .card-body {
+  gap: 8px;
+}
 
-  body:not(.embeds-off) .has-embed .post-thumb {
-    display: none;
-  }
+body:not(.embeds-off) .has-embed .post-thumb {
+  display: none;
+}
 
-  body:not(.embeds-off) .has-embed .post-title {
-    overflow-wrap: anywhere;
-  }
+body:not(.embeds-off) .has-embed .post-title {
+  overflow-wrap: anywhere;
+}
 
-  body:not(.embeds-off) .has-embed .post-numbers {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
+body:not(.embeds-off) .has-embed .post-numbers {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
 
-  body:not(.embeds-off) .has-embed .post-count {
-    font-size: 20px;
-  }
+body:not(.embeds-off) .has-embed .post-count {
+  font-size: 20px;
+}
 
-  body:not(.embeds-off) .has-embed .post-left {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+body:not(.embeds-off) .has-embed .post-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 
-  body:not(.embeds-off) .has-embed .post-left strong {
-    min-width: 0;
-    height: 21px;
-    padding: 0 8px;
-    border-radius: 999px;
-    font-size: 13px;
-  }
+body:not(.embeds-off) .has-embed .post-left strong {
+  min-width: 0;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+}
 
-  body:not(.embeds-off) .has-embed .btn-row {
-    grid-template-columns: 1fr;
-  }
+body:not(.embeds-off) .has-embed .btn-row {
+  grid-template-columns: 1fr;
+}
 
-  body:not(.embeds-off) .has-embed .btn {
-    height: 36px;
-    padding: 0 6px;
-    font-size: 13px;
-  }
+body:not(.embeds-off) .has-embed .btn {
+  height: 36px;
+  padding: 0 6px;
+  font-size: 13px;
+}
 
-  /* X: มีข้อความให้อ่าน จึงย่อน้อยกว่า */
-  .x-card .embed {
-    --embed-scale: 0.7;
-    width: 230px;
-    margin: 10px auto 0;
-  }
+/* X: มีข้อความให้อ่าน จึงย่อน้อยกว่า */
+.x-card .embed {
+  --embed-scale: 0.7;
+  width: 230px;
+  margin: 10px auto 0;
+}
 
-  .embed-loading {
-    padding: 8px;
-    text-align: center;
-    font-size: 11px;
-  }
+.embed-loading {
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
 }
