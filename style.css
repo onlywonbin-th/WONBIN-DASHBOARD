@@ -11,11 +11,8 @@
   --mint-soft: #ebf8f5;
   --blush: #fdeeeb;
 
-  --cream: var(--butter);
   --paper: #ffffff;
-  --ink: var(--sky);
   --ink-soft: #29455f;
-  --gold: var(--sky-dark);
   --text: #17324d;
   --muted: #506579;
   --border: #cfe5f3;
@@ -54,7 +51,7 @@ html {
 
 body {
   margin: 0;
-  background-color: var(--cream);
+  background-color: var(--butter);
   background-image: var(--dots);
   background-size: 14px 14px;
   color: var(--text);
@@ -88,7 +85,7 @@ button:focus-visible,
 a:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--sky-dark);
   outline-offset: 2px;
 }
 
@@ -121,7 +118,7 @@ summary:focus-visible {
 .statusbar-inner,
 .main {
   width: 100%;
-  max-width: 720px;
+  max-width: 1140px;
   margin: 0 auto;
   padding-left: 16px;
   padding-right: 16px;
@@ -150,9 +147,6 @@ summary:focus-visible {
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   min-width: 0;
 }
 
@@ -236,8 +230,21 @@ summary:focus-visible {
 }
 
 .lang-switch:focus-within {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--sky-dark);
   outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+  /* เหลือแค่ไอคอน ให้มีที่ใส่ปุ่มภาษา */
+  .contact a {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .contact a span {
+    display: none;
+  }
 }
 
 /* ---------- Status bar ---------- */
@@ -286,7 +293,7 @@ summary:focus-visible {
 }
 
 .sync-dot.ok { background: #1fa98f; }
-.sync-dot.loading { background: var(--gold); animation: pulse 1s infinite ease-in-out; }
+.sync-dot.loading { background: var(--sky-dark); animation: pulse 1s infinite ease-in-out; }
 .sync-dot.error { background: var(--red); }
 
 @keyframes pulse {
@@ -299,7 +306,7 @@ summary:focus-visible {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: var(--ink);
+  color: var(--sky);
 }
 
 .refresh-btn:hover {
@@ -366,7 +373,10 @@ summary:focus-visible {
 }
 
 .page-title {
+  position: relative;
+  min-height: 40px;
   margin-bottom: 12px;
+  padding-right: 84px;
 }
 
 .page-title p {
@@ -379,7 +389,7 @@ summary:focus-visible {
   padding: 6px 0;
   font-size: 12px;
   font-weight: 600;
-  color: var(--gold);
+  color: var(--sky-dark);
   white-space: nowrap;
 }
 
@@ -419,15 +429,6 @@ summary:focus-visible {
   #insightPosts,
   #twitterPostList {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ไอแพดและคอม: ใช้ความกว้างจอให้คุ้ม */
-@media (min-width: 720px) {
-  .topbar-inner,
-  .statusbar-inner,
-  .main {
-    max-width: 1140px;
   }
 }
 
@@ -550,7 +551,7 @@ summary:focus-visible {
 }
 
 .segment.active {
-  background: var(--ink);
+  background: var(--sky);
   color: #fff;
 }
 
@@ -566,11 +567,6 @@ summary:focus-visible {
   display: none;
 }
 
-.chips-wrap {
-  flex-wrap: wrap;
-  overflow: visible;
-}
-
 .chip {
   flex: none;
   height: 32px;
@@ -584,8 +580,8 @@ summary:focus-visible {
 }
 
 .chip.active {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--sky);
+  border-color: var(--sky);
   color: #fff;
 }
 
@@ -618,17 +614,11 @@ summary:focus-visible {
 
 /* ---------- Embed โพสต์จริง ---------- */
 .embed {
-  --embed-scale: 1;
   position: relative;
   height: calc(var(--embed-h, 560px) * var(--embed-scale));
-  margin: 12px -10px 0;
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--mint-soft);
-}
-
-.post-card .embed {
-  margin-top: 0;
 }
 
 .embed iframe {
@@ -647,7 +637,9 @@ summary:focus-visible {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 14px;
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -844,8 +836,7 @@ summary:focus-visible {
   box-shadow: none;
 }
 
-.btn:disabled,
-.btn[aria-disabled="true"] {
+.btn:disabled {
   opacity: 0.4;
   pointer-events: none;
 }
@@ -898,7 +889,7 @@ summary:focus-visible {
   margin-bottom: 10px;
 }
 
-.random-head h3 {
+.random-box h3 {
   font-size: 14px;
 }
 
@@ -962,7 +953,7 @@ summary:focus-visible {
   height: 32px;
   flex: none;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--sky);
   color: #fff;
   display: grid;
   place-items: center;
@@ -994,6 +985,7 @@ summary:focus-visible {
 
 /* ---------- Tips ---------- */
 .tips-card {
+  position: relative;
   margin-top: 16px;
   padding: 0 14px;
 }
@@ -1113,10 +1105,6 @@ summary:focus-visible {
   color: var(--muted);
 }
 
-.chart-loading[hidden] {
-  display: none;
-}
-
 .insight-row {
   padding: 28px 12px 12px;
 }
@@ -1211,9 +1199,9 @@ summary:focus-visible {
   place-items: center;
   font-weight: 700;
   font-size: 12px;
+  background: #fff;
+  color: var(--sky-dark);
 }
-
-.learn-icon { background: #fff; color: var(--sky-dark); }
 
 .glossary {
   padding-top: 18px;
@@ -1483,7 +1471,7 @@ summary:focus-visible {
   max-width: calc(100% - 32px);
   padding: 8px 15px;
   border-radius: 999px;
-  background: var(--ink);
+  background: var(--sky);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -1535,10 +1523,6 @@ summary:focus-visible {
   margin: 0 auto 8px;
 }
 
-.tips-card {
-  position: relative;
-}
-
 .tips-card::after {
   position: absolute;
   right: 46px;
@@ -1552,12 +1536,6 @@ summary:focus-visible {
   display: none;
 }
 
-.page-title {
-  position: relative;
-  min-height: 40px;
-  padding-right: 84px;
-}
-
 .page-title::after {
   position: absolute;
   right: 6px;
@@ -1569,18 +1547,6 @@ summary:focus-visible {
 /* =========================================================
    ย่อโพสต์ embed ให้การ์ดสั้นลง (ทุกขนาดจอ)
    ========================================================= */
-@media (max-width: 639px) {
-  /* เหลือแค่ไอคอน ให้มีที่ใส่ปุ่มภาษา */
-  .contact a {
-    width: 32px;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .contact a span {
-    display: none;
-  }
-}
 
 /* Instagram: โพสต์ย่ออยู่ซ้าย ตัวเลขกับปุ่มอยู่ขวา */
 body:not(.embeds-off) .post-card.has-embed {
@@ -1594,7 +1560,6 @@ body:not(.embeds-off) .post-card.has-embed {
 .post-card.has-embed .embed {
   --embed-scale: 0.4;
   order: -1;
-  margin: 0;
 }
 
 body:not(.embeds-off) .has-embed .card-body {
@@ -1648,10 +1613,4 @@ body:not(.embeds-off) .has-embed .btn {
   --embed-scale: 0.7;
   width: 230px;
   margin: 10px auto 0;
-}
-
-.embed-loading {
-  padding: 8px;
-  text-align: center;
-  font-size: 11px;
 }

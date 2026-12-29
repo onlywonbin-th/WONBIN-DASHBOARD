@@ -6,15 +6,6 @@ const CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js";
 const CACHE_KEY = "wonbin_dashboard_cache_v2";
 const FETCH_TIMEOUT_MS = 25000;
 const DEFAULT_REFRESH_SECONDS = 300;
-
-let dashboardData = null;
-let lastRaw = "";
-let lastFetchAt = 0;
-let isFetching = false;
-
-let currentTab = "home";
-let priorityFilter = "all";
-
 const HOME_POST_LIMIT = 5;
 const PAGE_SIZE = 10;
 
@@ -36,6 +27,13 @@ const FOCUS_ACCOUNTS = [
 // บัญชี 𝕏 ที่สำคัญที่สุด (ชื่อต้องตรงกับช่อง brand ในชีต) ขึ้นก่อน FOCUS_ACCOUNTS
 const TOP_X_ACCOUNTS = ["wwd"];
 
+let dashboardData = null;
+let lastRaw = "";
+let lastFetchAt = 0;
+let isFetching = false;
+
+let currentTab = "home";
+let priorityFilter = "all";
 let postsLimit = PAGE_SIZE;
 let twitterLimit = PAGE_SIZE;
 
@@ -75,8 +73,6 @@ document.addEventListener("DOMContentLoaded", function () {
       loadDashboard();
     }
   });
-
-  document.getElementById("commentOpenPost").addEventListener("click", copyAndOpenPost);
 });
 
 // เปลี่ยนภาษาทั้งหน้าโดยไม่ต้องโหลดข้อมูลใหม่
@@ -239,8 +235,7 @@ function renderDashboard() {
   renderTitleBeads(data.campaign || "WONBIN ×");
   setText("lastUpdated", data.updatedAt || "—");
 
-  setupPostFilters();
-  setupHomeCampaignFilter();
+  setupFilters();
   renderHomePriority();
   renderPostsPage();
   renderTwitterPosts();
@@ -274,7 +269,7 @@ function renderTitleBeads(title) {
   );
 }
 
-function switchTab(tab, scrollTop) {
+function switchTab(tab) {
   currentTab = tab;
 
   document.querySelectorAll("[data-tab-page]").forEach(function (page) {
@@ -288,23 +283,19 @@ function switchTab(tab, scrollTop) {
     else button.removeAttribute("aria-current");
   });
 
-  if (scrollTop !== false) {
-    window.scrollTo({ top: 0 });
-  }
+  window.scrollTo({ top: 0 });
 
   if (tab === "insights") {
     renderTrendIfNeeded();
   }
 }
 
-function setupPostFilters() {
+function setupFilters() {
   const posts = getPosts();
-  fillSelect("brandFilter", unique(posts.map((post) => post.brand)), t("allAccounts"));
+  const brands = unique(posts.map((post) => post.brand));
+  fillSelect("homeCampaignFilter", brands, t("allAccounts"));
+  fillSelect("brandFilter", brands, t("allAccounts"));
   fillSelect("contentFilter", unique(posts.map((post) => post.contentType)), t("allTypes"));
-}
-
-function setupHomeCampaignFilter() {
-  fillSelect("homeCampaignFilter", unique(getPosts().map((post) => post.brand)), t("allAccounts"));
 }
 
 function setPriorityFilter(value) {
@@ -407,10 +398,9 @@ function renderHomePriority() {
   const posts = sortPostsByPriority(getHomeFilteredPosts());
   // โชว์สื่อที่เน้นให้ครบทุกโพสต์ แม้จะเกินจำนวนปกติ
   const limit = Math.max(HOME_POST_LIMIT, posts.filter(needsFocus).length);
-  renderCardList("homePriorityList", posts.slice(0, limit), t("noPostsYet"));
-  setText("homePostCount", posts.length);
-
   const shown = posts.slice(0, limit);
+  renderEmbedCards("homePriorityList", shown, createPostCard, t("noPostsYet"));
+  setText("homePostCount", posts.length);
   setText("doneCount", t("doneToday", { n: shown.filter(isDone).length, total: shown.length }));
   document.getElementById("doneCount").hidden = !shown.length;
 
@@ -421,21 +411,15 @@ function renderHomePriority() {
 
 function renderPostsPage() {
   const posts = sortPostsByPriority(getFilteredPosts());
-  renderCardList("postsGrid", posts.slice(0, postsLimit), t("noPostsFound"));
+  renderEmbedCards("postsGrid", posts.slice(0, postsLimit), createPostCard, t("noPostsFound"));
   updateMoreButton("postsMore", posts.length, postsLimit);
   updatePostSummary(posts);
 }
 
-function renderCardList(id, posts, emptyText) {
-  const container = document.getElementById(id);
-  if (!container) return;
-
-  renderEmbedCards(container, posts, createPostCard, emptyText);
-}
-
 // ถ้าโพสต์เดิมยังเรียงเหมือนเดิม จะเปลี่ยนเฉพาะตัวเลขแล้วต่อโพสต์ใหม่ไว้ท้าย
 // ไม่สร้าง embed เดิมใหม่ (iframe จะได้ไม่โหลดซ้ำ)
-function renderEmbedCards(container, posts, createCard, emptyText) {
+function renderEmbedCards(id, posts, createCard, emptyText) {
+  const container = document.getElementById(id);
   if (!posts.length) {
     container.innerHTML = createEmptyState(emptyText);
     delete container.dataset.listKey;
@@ -499,13 +483,11 @@ function createPostCard(post) {
 
   const title = post.title || post.postId || "Untitled Post";
   const brand = post.brand || "Campaign";
-  const imageUrl = post.imageUrl || post.thumbnailUrl || post.thumbnail || post.image || "";
-
   const embed = createEmbedHtml(post.postUrl);
 
   // มี embed แล้วไม่ต้องใช้รูปในชีต ถ้าไม่มีรูปก็ไม่ต้องโชว์กรอบว่าง
-  const thumb = imageUrl
-    ? `<div class="post-thumb"><img src="${escapeHtml(imageUrl)}" alt="" width="60" height="60" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>`
+  const thumb = post.imageUrl
+    ? `<div class="post-thumb"><img src="${escapeHtml(post.imageUrl)}" alt="" width="60" height="60" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>`
     : embed
       ? ""
       : `<div class="post-thumb">📷</div>`;
@@ -520,8 +502,8 @@ function createPostCard(post) {
         <div class="post-meta">
           ${isDone(post) ? `<span class="badge badge-done">${t("done")}</span>` : ""}
           ${needsFocus(post) ? `<span class="badge badge-focus">${t("focus")}</span>` : ""}
-          ${isDone(post) ? "" : `<span class="badge badge-${priority}">${getPriorityLabel(priority)}</span>`}
-          <span>❤︎ ${formatCompactMetric(post.likes)}</span>
+          ${isDone(post) ? "" : `<span class="badge badge-${priority}">${t(priority)}</span>`}
+          <span>❤︎ ${formatCompactNumber(post.likes)}</span>
         </div>
       </div>
     </div>
@@ -530,7 +512,7 @@ function createPostCard(post) {
       <div class="post-numbers">
         <div>
           <small>${t("comments")}</small>
-          <div class="post-count">${formatMetric(post.comments)}${
+          <div class="post-count">${formatNumber(post.comments)}${
             target > 0 ? ` <span>/ ${formatNumber(target)}</span>` : ""
           }</div>
         </div>
@@ -588,11 +570,8 @@ function getXRank(post) {
 }
 
 function renderTwitterPosts() {
-  const container = document.getElementById("twitterPostList");
-  if (!container) return;
-
   const posts = getTwitterPosts();
-  renderEmbedCards(container, posts.slice(0, twitterLimit), createTwitterCard, t("noXPosts"));
+  renderEmbedCards("twitterPostList", posts.slice(0, twitterLimit), createTwitterCard, t("noXPosts"));
   updateMoreButton("twitterMore", posts.length, twitterLimit);
 }
 
@@ -618,6 +597,27 @@ function createTwitterCard(post) {
     ${createEmbedHtml(post.postUrl)}
   `;
   return card;
+}
+
+function getTwitterComments() {
+  return getComments().filter(
+    (item) => String(item.category || "").trim().toUpperCase() === "TWITTER",
+  );
+}
+
+function randomTwitterComment() {
+  const comments = getTwitterComments();
+  if (!comments.length) {
+    currentTwitterComment = "";
+    setText("twitterRandomComment", dashboardData ? t("noComments") : t("loading"));
+    return;
+  }
+  currentTwitterComment = pickDifferent(comments, currentTwitterComment);
+  setText("twitterRandomComment", currentTwitterComment);
+}
+
+function copyTwitterComment() {
+  copyText(currentTwitterComment);
 }
 
 /* =========================================================
@@ -738,27 +738,6 @@ function initEmbeds() {
   setEmbedsVisible(visible);
 }
 
-function getTwitterComments() {
-  return getComments().filter(
-    (item) => String(item.category || "").trim().toUpperCase() === "TWITTER",
-  );
-}
-
-function randomTwitterComment() {
-  const comments = getTwitterComments();
-  if (!comments.length) {
-    currentTwitterComment = "";
-    setText("twitterRandomComment", dashboardData ? t("noComments") : t("loading"));
-    return;
-  }
-  currentTwitterComment = pickDifferent(comments, currentTwitterComment);
-  setText("twitterRandomComment", currentTwitterComment);
-}
-
-function copyTwitterComment() {
-  copyText(currentTwitterComment);
-}
-
 /* =========================================================
    Comment modal
    ========================================================= */
@@ -803,7 +782,7 @@ function renderCommentProgress() {
 }
 
 function showCommentPost(post) {
-  currentCommentPost = post || null;
+  currentCommentPost = post;
   currentRandomComment = "";
 
   setText(
@@ -824,8 +803,7 @@ function showCommentPost(post) {
   renderCommentLanguages();
   randomizeComment();
 
-  const openButton = document.getElementById("commentOpenPost");
-  openButton.hidden = !post.postUrl;
+  document.getElementById("commentOpenPost").hidden = !post.postUrl;
   renderCommentProgress();
 }
 
@@ -840,9 +818,7 @@ function handleCommentOverlay(event) {
 
 function getComments() {
   if (!dashboardData || !Array.isArray(dashboardData.comments)) return [];
-  return dashboardData.comments.filter(
-    (item) => item && String(item.text || "").trim() && item.enabled !== false,
-  );
+  return dashboardData.comments.filter((item) => String(item.text || "").trim());
 }
 
 function getCommentCategories() {
@@ -985,11 +961,11 @@ function renderInsightPosts() {
           <h3>${escapeHtml(post.title || post.postId || "Untitled Post")}</h3>
           <small>${escapeHtml(post.contentType || "Post")} · ${escapeHtml(post.brand || "—")}</small>
           <div class="insight-values">
-            <div><span>COMMENTS</span><strong>${formatCompactMetric(post.comments)}</strong></div>
-            <div><span>LIKES</span><strong>${formatCompactMetric(post.likes)}</strong></div>
-            <div><span>VIEWS</span><strong>${formatCompactMetric(post.views)}</strong></div>
-            <div><span>REPOSTS</span><strong>${formatCompactMetric(post.saves)}</strong></div>
-            <div><span>SHARES</span><strong>${formatCompactMetric(post.shares)}</strong></div>
+            <div><span>COMMENTS</span><strong>${formatCompactNumber(post.comments)}</strong></div>
+            <div><span>LIKES</span><strong>${formatCompactNumber(post.likes)}</strong></div>
+            <div><span>VIEWS</span><strong>${formatCompactNumber(post.views)}</strong></div>
+            <div><span>REPOSTS</span><strong>${formatCompactNumber(post.saves)}</strong></div>
+            <div><span>SHARES</span><strong>${formatCompactNumber(post.shares)}</strong></div>
           </div>
         </article>`;
     })
@@ -1205,25 +1181,10 @@ function renderTrend(history) {
    Knowledge
    ========================================================= */
 const KNOWLEDGE = {
-  emv: {
-    title: "EMV",
-    subtitle: "Earned Media Value",
-  },
-
-  miv: {
-    title: "MIV®",
-    subtitle: "Media Impact Value®",
-  },
-
-  sov: {
-    title: "SOV",
-    subtitle: "Share of Voice",
-  },
-
-  aiv: {
-    title: "AIV",
-    subtitle: "AI Visibility",
-  },
+  emv: { title: "EMV", subtitle: "Earned Media Value" },
+  miv: { title: "MIV®", subtitle: "Media Impact Value®" },
+  sov: { title: "SOV", subtitle: "Share of Voice" },
+  aiv: { title: "AIV", subtitle: "AI Visibility" },
 };
 
 function openKnowledge(type) {
@@ -1364,10 +1325,6 @@ function sortPostsByPriority(posts) {
   });
 }
 
-function getPriorityLabel(priority) {
-  return t(priority);
-}
-
 /* =========================================================
    Generic helpers
    ========================================================= */
@@ -1392,14 +1349,8 @@ function hasMetricValue(value) {
   return !(value === null || value === undefined || value === "" || isNaN(Number(value)));
 }
 
-function formatMetric(value) {
+function formatNumber(value) {
   return hasMetricValue(value) ? Number(value).toLocaleString("en-US") : "—";
-}
-
-const formatNumber = formatMetric;
-
-function formatCompactMetric(value) {
-  return hasMetricValue(value) ? formatCompactNumber(value) : "—";
 }
 
 function formatCompactNumber(value) {

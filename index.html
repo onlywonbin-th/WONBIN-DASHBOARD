@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="th">
   <head>
-    <base target="_top" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#4ba3ec" />
@@ -30,10 +29,8 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
-          <div>
-            <h1 id="campaignTitle">WONBIN ×</h1>
-            <span class="brand-sub">CAMPAIGN TRACKER</span>
-          </div>
+          <h1 id="campaignTitle">WONBIN ×</h1>
+          <span class="brand-sub">CAMPAIGN TRACKER</span>
         </div>
 
         <nav class="contact" aria-label="ช่องทางติดต่อ" data-i18n-label="contact">
@@ -121,11 +118,7 @@
 
           <div id="priorityTwitterPanel" class="priority-panel">
             <div class="random-box">
-              <div class="random-head">
-                <div>
-                  <h3 data-i18n="xComments">คอมเมนต์ 𝕏</h3>
-                </div>
-              </div>
+              <h3 data-i18n="xComments">คอมเมนต์ 𝕏</h3>
               <div id="twitterRandomComment" class="random-text">กด “สุ่มใหม่”</div>
               <div class="btn-row">
                 <button class="btn btn-outline" type="button" onclick="randomTwitterComment()" data-i18n="shuffle">✦ สุ่มใหม่</button>
@@ -208,9 +201,7 @@
 
         <section class="section">
           <div class="section-head">
-            <div>
-              <h2 data-i18n="latestResults">ผลล่าสุด</h2>
-            </div>
+            <h2 data-i18n="latestResults">ผลล่าสุด</h2>
           </div>
           <div id="insightPosts" class="card-list"></div>
         </section>
@@ -226,25 +217,23 @@
         </div>
 
         <div class="learn-grid">
-          <button class="learn-card learn-red" type="button" onclick="openKnowledge('emv')">
+          <button class="learn-card" type="button" onclick="openKnowledge('emv')">
             <span class="learn-icon">$</span><h3>EMV</h3><span>Earned Media Value</span>
           </button>
-          <button class="learn-card learn-blue" type="button" onclick="openKnowledge('miv')">
+          <button class="learn-card" type="button" onclick="openKnowledge('miv')">
             <span class="learn-icon">M</span><h3>MIV®</h3><span>Media Impact Value®</span>
           </button>
-          <button class="learn-card learn-green" type="button" onclick="openKnowledge('sov')">
+          <button class="learn-card" type="button" onclick="openKnowledge('sov')">
             <span class="learn-icon">%</span><h3>SOV</h3><span>Share of Voice</span>
           </button>
-          <button class="learn-card learn-orange" type="button" onclick="openKnowledge('aiv')">
+          <button class="learn-card" type="button" onclick="openKnowledge('aiv')">
             <span class="learn-icon">AI</span><h3>AIV</h3><span>AI Visibility</span>
           </button>
         </div>
 
         <section class="section">
           <div class="section-head">
-            <div>
-              <h2 data-i18n="glossary">ศัพท์สั้น ๆ</h2>
-            </div>
+            <h2 data-i18n="glossary">ศัพท์สั้น ๆ</h2>
           </div>
           <div class="glossary">
             <div><b>♡ Engagement</b><p data-i18n="gEngagement">ไลก์ คอมเมนต์ แชร์ รีโพสต์</p></div>
@@ -302,7 +291,7 @@
           <button class="btn btn-outline" type="button" onclick="randomizeComment()" data-i18n="shuffle">✦ สุ่มใหม่</button>
           <button class="btn btn-dark" type="button" onclick="copyCurrentComment()" data-i18n="copy">คัดลอก</button>
         </div>
-        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button" data-i18n="copyOpen">คัดลอก + เปิด IG ↗</button>
+        <button id="commentOpenPost" class="btn btn-gold btn-block" type="button" onclick="copyAndOpenPost()" data-i18n="copyOpen">คัดลอก + เปิด IG ↗</button>
         <div class="btn-row next-row">
           <button id="commentDone" class="btn btn-outline" type="button" aria-pressed="false" onclick="toggleCurrentDone()"></button>
           <button id="commentNext" class="btn btn-outline" type="button" onclick="openNextPost()"></button>

@@ -1,6 +1,3 @@
-node_modules/
 .claude/
-_backup-original/
-_test-data.json
 .DS_Store
 Thumbs.db
